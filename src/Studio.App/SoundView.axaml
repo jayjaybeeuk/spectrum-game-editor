@@ -1,0 +1,44 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:Studio.App" x:Class="Studio.App.SoundView">
+  <ScrollViewer>
+    <StackPanel Orientation="Horizontal" Margin="16,12" Spacing="32">
+      <StackPanel Width="380" Spacing="10">
+        <TextBlock Text="Title music" FontWeight="Bold" />
+        <TextBlock x:Name="TitleText" TextWrapping="Wrap" />
+        <WrapPanel>
+          <Button x:Name="ImportTitle" Content="Import…" Margin="0,0,6,6" />
+          <Button x:Name="PlayTitle" Content="Play 128K" Margin="0,0,6,6" />
+          <Button x:Name="PlayTitleBeeper" Content="Play 48K" Margin="0,0,6,6" />
+          <Button x:Name="RemoveTitle" Content="Remove" Margin="0,0,6,6" />
+        </WrapPanel>
+        <TextBlock Text="Level music" FontWeight="Bold" Margin="0,12,0,0" />
+        <TextBlock x:Name="LevelText" TextWrapping="Wrap" />
+        <WrapPanel>
+          <Button x:Name="ImportLevel" Content="Import…" Margin="0,0,6,6" />
+          <Button x:Name="PlayLevel" Content="Play 128K" Margin="0,0,6,6" />
+          <Button x:Name="RemoveLevel" Content="Remove" Margin="0,0,6,6" />
+        </WrapPanel>
+        <TextBlock x:Name="SizeText" TextWrapping="Wrap" Margin="0,12,0,0" />
+        <TextBlock Opacity="0.6" FontSize="12" TextWrapping="Wrap"
+                   Text="Export tunes from your tracker as YM or PSG, at 50 steps a second. A 48K plays a two-note version of the title music, made from the same file, and has no music during play." />
+      </StackPanel>
+      <StackPanel Spacing="10">
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <TextBlock Text="Sound effect" FontWeight="Bold" VerticalAlignment="Center" />
+          <ComboBox x:Name="EffectBox" Width="150" />
+          <TextBlock Text="Steps" VerticalAlignment="Center" />
+          <NumericUpDown x:Name="StepCount" Minimum="0" Increment="1" FormatString="0" Width="120" />
+          <TextBlock x:Name="LengthText" VerticalAlignment="Center" Opacity="0.7" />
+        </StackPanel>
+        <app:EffectCanvas x:Name="Shape" HorizontalAlignment="Left" />
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <Button x:Name="PlayEffect" Content="Play 128K" />
+          <Button x:Name="PlayEffectBeeper" Content="Play 48K" />
+          <Button x:Name="StopButton" Content="Stop" />
+        </StackPanel>
+        <TextBlock Opacity="0.6" FontSize="12" TextWrapping="Wrap" MaxWidth="640" HorizontalAlignment="Left"
+                   Text="Drag across the bars to shape the sound. Effects lower in the list take over from earlier ones. On a 48K, a step with noise plays only the noise, and volume is just on or off." />
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

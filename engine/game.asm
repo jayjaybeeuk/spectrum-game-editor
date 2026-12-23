@@ -120,6 +120,7 @@ print:
 MESSAGE_LENGTH EQU 28
 title:
     TITLE_TEXT
+TITLE_LENGTH EQU $ - title
     DS title + MESSAGE_LENGTH - $, ' '
 
     IF HAS_PLAYER
@@ -305,6 +306,8 @@ GAME_OVER   EQU 3
 ; A = damage. The caller checks player_safe.
 hurt_player:
     ld b, a
+    ld a, SFX_HURT
+    call play_sound
     ld a, SAFE_STEPS
     ld (player_safe), a
     ld a, BARS_DUE
@@ -334,6 +337,8 @@ lose_life:
     ld (game_state), a          ; DYING
     ld a, DYING_STEPS
     ld (state_timer), a
+    ld a, SFX_LOSE_LIFE
+    call play_sound
     ld hl, lives
     dec (hl)
     ld a, LIVES_DUE | BARS_DUE
@@ -341,6 +346,9 @@ lose_life:
 
 ; ---------------------------------------------------------------------------
 new_game:
+level_tune:
+    ld a, LEVEL_MUSIC
+    call start_music
     ld hl, 0
     ld (score), hl
     xor a
@@ -436,8 +444,11 @@ hit_enemy:
     jr z, .beaten
     ld (iy + S_HEALTH), a
     ld (iy + S_BLINK), HIT_STEPS
-    ret
+    ld a, SFX_HIT_ENEMY
+    jp play_sound
 .beaten:
+    ld a, SFX_BEAT_ENEMY
+    call play_sound
     ld (ix + E_KIND), 0
     ld e, (iy + S_SPAWN)
     ld d, 0
@@ -633,6 +644,8 @@ start_crumbling:
 
 ; HL = second byte of an entry whose time is up. Keeps HL and BC.
 crumble_now:
+    ld a, SFX_CRUMBLE
+    call play_sound
     push hl
     push bc
     ld e, (hl)
@@ -653,6 +666,8 @@ crumble_log:        DS CRUMBLE_CELLS * 4
     IF PICKUP_CELLS
 ; B = line, C = pixels across the player, where there is something to pick up.
 take_pickup:
+    ld a, SFX_PICKUP
+    call play_sound
     call player_cell
     ld de, pickup_log_end
     call remove_cell
@@ -712,6 +727,139 @@ health:         DB 0
 armour:         DB 0
 weapon_power:   DB 1
 player_safe:    DB 0
+    ENDIF
+
+; ---------------------------------------------------------------------------
+; A 128K has other memory to page in at 0xC000. A 48K, or a 128K in 48K mode, does not.
+find_machine:
+    ld bc, 0x7FFD
+    ld hl, 0xC000
+    ld a, ROM_BANK
+    out (c), a
+    ld e, (hl)
+    ld a, ROM_BANK | 4
+    out (c), a
+    ld a, e
+    cpl
+    ld (hl), a
+    ld a, ROM_BANK
+    out (c), a
+    ld a, (hl)
+    ld (hl), e
+    cp e
+    ld a, 1
+    jr z, .paged
+    xor a
+.paged:
+    ld (has_ay), a
+    ret
+
+    IF TITLE_BYTES + LEVEL_BYTES
+load_music:
+    IF TITLE_BYTES
+        ld a, TITLE_MUSIC
+        ld de, TITLE_BYTES
+        call .load
+        jr nc, .none
+    ENDIF
+    IF LEVEL_BYTES
+        ld a, LEVEL_MUSIC
+        ld de, LEVEL_BYTES
+        call .load
+        jr nc, .none
+    ENDIF
+    ret
+.none:                          ; carry on without any
+    xor a
+    ld (level_tune + 1), a
+    IF HAS_PLAYER
+        ld (title_tune + 1), a
+    ENDIF
+    ret
+.load:
+    call page_in
+    ld ix, 0xC000
+    ld a, 0xFF
+    scf
+    call 0x0556                 ; the ROM's tape loader. Returns carry if it worked
+    push af
+    ld a, ROM_BANK
+    call page_in
+    pop af
+    ret
+    ENDIF
+
+    IF HAS_PLAYER
+; ---------------------------------------------------------------------------
+show_title:
+    xor a
+    out (254), a
+    ld hl, SCREEN
+    ld de, SCREEN + 1
+    ld bc, 6144
+    ld (hl), a
+    ldir
+    ld (hl), HUD_ATTR
+    ld bc, 767
+    ldir
+    ld hl, ATTRS + 6 * 32       ; the name in yellow
+    ld b, 32
+.name_colour:
+    ld (hl), 0x46
+    inc l
+    djnz .name_colour
+    ld hl, title
+    TEXT_AT 6, (32 - TITLE_LENGTH) / 2
+    ld b, TITLE_LENGTH
+    call print
+    ld hl, start_text
+    TEXT_AT 12, 6
+    ld b, 20
+    call print
+    ld hl, keys_text
+    TEXT_AT 18, 4
+    ld b, 24
+    call print
+    TEXT_AT 20, 4
+    ld b, 24
+    call print
+.release:                       ; a key still held from before does not count
+    ld a, 0x7F
+    in a, (254)
+    rra
+    jr nc, .release
+    ld a, (has_ay)
+    or a
+    jr nz, .ay
+    IF BEEPER_ROWS
+        call play_beeper_tune
+        xor a
+        out (254), a
+        ret
+    ENDIF
+.ay:
+title_tune:
+    ld a, TITLE_MUSIC
+    call start_music
+    ei
+.wait:
+    call update_sound
+    halt
+    halt
+    ld a, 0x7F
+    in a, (254)
+    rra
+    jr c, .wait
+    xor a
+    call start_music
+    call update_sound           ; let the chip fall silent
+    halt
+    halt
+    ret
+
+start_text: DB "PRESS SPACE TO START"
+keys_text:  DB "O P WALK     Q JUMP     "
+            DB "A CROUCH     SPACE SLASH"
     ENDIF
 low_code_end:
     ASSERT low_code_end <= PAIRS

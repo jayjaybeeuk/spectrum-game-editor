@@ -8,7 +8,6 @@ ROOM=tests/data/stress-room.json; B=build/stress          # dense scenery, no sp
 CAST=tests/data/stress-sprites.json; C=build/sprites       # the same with solid noise sprites
 GAME=samples/test-room.json; G=build                       # the demo level
 MAZE=tests/data/physics-maze.json; Z=build/maze            # random terrain for the player's movement
-M=build/music                                              # and a stand-in for a 4,000 T music player
 OUT=$(mktemp -d)
 dotnet build src/Studio.Cli -v q >/dev/null || exit 1
 # The editor's tests, one of which makes a level with the mouse for the engine to play below.
@@ -17,14 +16,10 @@ mkdir -p build
 STUDIO_LEVEL=$MADE dotnet test tests/Studio.Tests -v q >"$OUT/tests" 2>&1 && echo "ok    editor-tests" || { echo "WRONG editor-tests"; tail -20 "$OUT/tests"; exit 1; }
 STUDIO=src/Studio.Cli/bin/Debug/net10.0/Studio.Cli
 $STUDIO build $ROOM $B && $STUDIO build $CAST $C && $STUDIO build $GAME $G && $STUDIO build $MAZE $Z && $STUDIO build $MADE $D || exit 1
-MUSIC='s/    inc \(hl\)\n    pop af/    inc (hl)\n    ld a, 222\n.music:\n    dec a\n    nop\n    jp nz, .music\n    pop af/; s/BEAM_WAIT   EQU 195/BEAM_WAIT EQU 41/'
-mkdir -p $M; cp $C/*.bin $C/*.inc engine/*.asm $M; perl -0pi -e "$MUSIC" $M/main.asm
-grep -q 'jp nz, .music' $M/main.asm && grep -q 'BEAM_WAIT EQU 41' $M/main.asm || { echo "WRONG the music stand-in no longer applies"; exit 1; }
-(cd $M && "$ASM" --nologo --msg=err --sym=game.sym main.asm) || exit 1
 load() { # folder, tape, snapshot, options
   local d=$1 t=$2 z=$3; shift 3
-  $PY/tap2sna.py "$@" --start 0x$(sed -n 's/^start: EQU 0x0*//p' $d/game.sym) $d/$t $d/$z.z80 >/dev/null 2>&1; }
-for d in $B $C $M $G; do load $d game.tap tap48 & load $d game.tap tap128 -c machine=128 & done
+  $PY/tap2sna.py "$@" --start 0x$(sed -n 's/^loaded: EQU 0x0*//p' $d/game.sym) $d/$t $d/$z.z80 >/dev/null 2>&1; }
+for d in $B $C $G; do load $d game.tap tap48 & load $d game.tap tap128 -c machine=128 & done
 load $B game.tzx tzx48 & wait
 expect() { # wanted exit code, label, command...
   local want=$1 label=$2; shift 2; "$@" >"$OUT/$label" 2>&1; local got=$?
@@ -33,8 +28,8 @@ expect() { # wanted exit code, label, command...
   if [ $got = $want ]; then echo "ok    $label"; else echo "WRONG $label"; tail -5 "$OUT/$label"; fi | tee "$OUT/$label.result"; }
 broken() { # label, perl edit
   local d=build/broken-$1; mkdir -p $d; cp $C/*.bin $C/*.inc engine/*.asm $d; [ -n "$3" ] && cp $3/*.bin $3/*.inc $d
-  perl -0pi -e "$2" $d/{main,sprites,player,combat,game}.asm
-  if [ "$(cat engine/{main,sprites,player,combat,game}.asm | cksum)" = "$(cat $d/{main,sprites,player,combat,game}.asm | cksum)" ]; then echo "WRONG broken-$1 edit no longer applies" | tee "$OUT/broken-$1.result"; return; fi
+  perl -0pi -e "$2" $d/{main,sprites,player,combat,game,sound,output}.asm
+  if [ "$(cat engine/{main,sprites,player,combat,game,sound,output}.asm | cksum)" = "$(cat $d/{main,sprites,player,combat,game,sound,output}.asm | cksum)" ]; then echo "WRONG broken-$1 edit no longer applies" | tee "$OUT/broken-$1.result"; return; fi
   (cd $d && "$ASM" --nologo --msg=err --sym=game.sym main.asm)
   case $1 in
     isr) expect 1 broken-isr $PY/python tools/verify_interrupts.py $d/game.sym $d/game.sna 7;;
@@ -42,6 +37,9 @@ broken() { # label, perl edit
     top-colours) load $d game.tap tap128 -c machine=128
       expect 1 broken-$1 $PY/python tools/verify_scroll.py $GAME $d/game.sym $d/tap128.z80 --route "$OUT/route.txt" --steps 200;;
     hit-*) expect 1 broken-$1 $PY/python tools/verify_player.py $GAME $d/game.sym $d/game.sna random 1 3000;;
+    ay-*) load $d game.tap tap128 -c machine=128
+      expect 1 broken-$1 $PY/python tools/verify_sound.py $GAME $d/game.sym $d/tap128.z80 game "$OUT/fight.txt";;
+    beep-*) load $d game.tap tap48; expect 1 broken-$1 $PY/python tools/verify_sound.py $GAME $d/game.sym $d/tap48.z80 title;;
     show-*) expect 1 broken-$1 $PY/python tools/verify_scroll.py $GAME $d/game.sym $d/game.sna --route "$OUT/lose.txt" --steps 200;;
     move-hazard) expect 1 broken-$1 $PY/python tools/verify_player.py $MAZE $d/game.sym $d/game.sna random 8 4000;; # one that touches fire
     move-*) expect 1 broken-$1 $PY/python tools/verify_player.py $MAZE $d/game.sym $d/game.sna random 3 4000;;
@@ -81,8 +79,31 @@ for m in 48 128; do
 done
 for n in 3 4; do shows random-game-$n $MAZE $Z/game.sym $Z/game.sna --route "$OUT/maze$n.txt" --steps 700 & done
 wait
+# What is heard: every frame of the chip's registers, and the beeper's pitch and timing.
+sounds() { expect 0 "$1" $PY/python tools/verify_sound.py "${@:2}" & }
+for m in 48 128; do
+  sounds title-music-$m $GAME $G/game.sym $G/tap$m.z80 title
+  sounds sound-of-winning-$m $GAME $G/game.sym $G/tap$m.z80 game "$OUT/fight.txt"
+  sounds sound-of-losing-$m $GAME $G/game.sym $G/tap$m.z80 game "$OUT/lose.txt"
+done
+for m in 48 128; do sounds title-waits-$m $GAME $G/game.sym $G/tap$m.z80 start; done
+(mkdir -p build/bad-tape; cp $G/game.sym $G/game.tap build/bad-tape
+  $PY/python - build/bad-tape/game.tap <<'P'
+import sys
+d = bytearray(open(sys.argv[1], "rb").read())
+d[-6000] ^= 0x55                            # inside the title music, the last block but one
+open(sys.argv[1], "wb").write(d)
+P
+  load build/bad-tape game.tap tap128 -c machine=128
+  expect 0 damaged-music-is-skipped $PY/python tools/verify_sound.py $GAME build/bad-tape/game.sym build/bad-tape/tap128.z80 silent) &
+sounds every-register-title $CAST $C/game.sym $C/tap128.z80 title
+sounds every-register-game $CAST $C/game.sym $C/tap128.z80 game "$OUT/lose.txt"
+wait
 for r in 0 7 13; do expect 0 interrupts-row-$r $PY/python tools/verify_interrupts.py $B/game.sym $B/game.sna $r & done
-for i in 1 2 3 4; do expect 0 interrupts-sprites-$i $PY/python tools/verify_interrupts.py $C/game.sym $C/game.sna sprites $i/4 & done
+for i in 1 2 3 4; do
+  expect 0 interrupts-sprites-$i $PY/python tools/verify_interrupts.py $C/game.sym $C/game.sna sprites $i/4 &
+  expect 0 interrupts-music-$i $PY/python tools/verify_interrupts.py $C/game.sym $C/game.sna sprites $i/4 ay &
+done
 wait
 broken early 's/BEAM_WAIT   EQU 195/BEAM_WAIT EQU 15/' &
 broken late 's/BEAM_WAIT   EQU 195/BEAM_WAIT EQU 1150/' &
@@ -99,6 +120,11 @@ broken move-hazard 's/HAZARD_DAMAGE   EQU 2/HAZARD_DAMAGE EQU 1/' $Z &
 broken hit-twice 's/HIT_STEPS   EQU 16/HIT_STEPS EQU 4/' $G &
 broken move-crumble 's/CRUMBLE_STEPS       EQU 12/CRUMBLE_STEPS EQU 13/' $Z &
 broken move-restore 's/    dec c\n    ld a, d\n    ld \(bc\), a\n/    dec c\n/' $Z &
+broken ay-order 's/xor 16                      ; the other/nop ; the other/' $G &
+broken ay-effect 's/and 0b11011011/and 0b11111111/' $G &
+broken ay-repeat 's/    ld hl, \(repeat_return\)\n/    nop\n/' $G &
+broken beep-pitch 's/    ld a, \(\.loop\)  /    nop  /' $G &
+broken move-sound 's/    ld a, SFX_CRUMBLE\n/    ld a, SFX_JUMP\n/' $Z &
 broken show-blink 's/    ret m  /    nop  /' $G &
 broken show-score 's/TEXT_LEFT \+ 10/TEXT_LEFT + 9/' $G &
 wait
@@ -110,8 +136,8 @@ sweep() { expect 0 "$1" $PY/python tools/sweep_heights.py "$1" $CAST "${@:2}"; s
 sweep heights-48-slash         $C/game.sym $C/tap48.z80  --player 60 --key S
 sweep heights-48-scroll        $C/game.sym $C/tap48.z80  --player 700 --key P
 sweep heights-48-jump          $C/game.sym $C/tap48.z80  --player 700 --route 'QP*14 P*12 QO*14 O*12'
-sweep heights-128-music-slash  $M/game.sym $M/tap128.z80 --player 60 --key S
-sweep heights-128-music-scroll $M/game.sym $M/tap128.z80 --player 700 --key P
-sweep heights-128-music-jump   $M/game.sym $M/tap128.z80 --player 700 --route 'QP*14 P*12 QO*14 O*12'
+sweep heights-128-slash  $C/game.sym $C/tap128.z80 --player 60 --key S
+sweep heights-128-scroll $C/game.sym $C/tap128.z80 --player 700 --key P
+sweep heights-128-jump   $C/game.sym $C/tap128.z80 --player 700 --route 'QP*14 P*12 QO*14 O*12'
 cat "$OUT/level-can-be-completed" "$OUT/level-can-be-fought-through" "$OUT/game-over" "$OUT/mouse-made-level-can-be-completed" | sed 's/^/        /'
 ! grep -q WRONG "$OUT"/*.result

@@ -19,6 +19,12 @@ public static class EngineFormat
 
     /// <summary>Slower memory below the pairs, for code that rarely runs.</summary>
     public const int LowCodeAddress = 0x7400;
+    /// <summary>Effects and the 48K title tune, between the BASIC loader and the slow code.</summary>
+    public const int SoundAddress = 0x6000;
+    public const int SoundSpace = LowCodeAddress - SoundAddress;
+    /// <summary>A tune has a 128K memory bank to itself.</summary>
+    public const int TuneAddress = 0xC000, TuneSpace = 0x4000;
+    public const int TitleBank = 0x14, LevelBank = 0x16; // with the 48K ROM. These banks are never slowed by the screen
     public const int PairsAddress = 0x8000;
     public const int AttributesAddress = 0xA000;
     public const int FlagsAddress = 0xA100;
@@ -53,6 +59,7 @@ public static class EngineFormat
         Equ("WIN_LEFT", WindowLeft);
         Equ("SCROLL_STEP", PixelsPerShift);
         Equ("LOW_CODE", LowCodeAddress);
+        Equ("SOUND_DATA", SoundAddress);
         Equ("PAIRS", PairsAddress);
         Equ("PAIR_ATTRS", AttributesAddress);
         Equ("PAIR_FLAGS", FlagsAddress);

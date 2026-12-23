@@ -94,6 +94,7 @@ public partial class MainWindow : Window
             Close();
         };
 
+        Sound.Report = message => Log.Text = message;
         Use(Session);
         if (path is not null) OpenPath(path);
     }
@@ -113,6 +114,7 @@ public partial class MainWindow : Window
         Session = session;
         TileEditor.Session = Palette.Session = Map.Session = Blocks.Session = BlockEditor.Session = session;
         Sprites.Session = session;
+        Sound.Session = session;
         session.Changed += Refresh;
         Refresh();
     }

@@ -15,6 +15,8 @@ from skoolkit.pagingtracer import Memory
 from skoolkit.simutils import FRAME_DURATIONS, PC, T, IFF, HALT, from_snapshot
 from skoolkit.snapshot import Snapshot
 
+from zx import Machine, read_symbols, to_main_loop
+
 COLS, ROWS, LEFT = 26, 14, 3
 LINE_T = {0: 224, 1: 228}
 FIRST_PIXEL_T = {0: 14336, 1: 14362}
@@ -149,18 +151,6 @@ def displayed(pixels, attrs):
     return rows
 
 
-class Tracer:
-    keys = ""
-
-    def read_port(self, registers, port):
-        held = {0xDFFE: ("P" in self.keys) + 2 * ("O" in self.keys), 0x7FFE: "S" in self.keys,
-                0xFBFE: "Q" in self.keys, 0xFDFE: "A" in self.keys}.get(port, 0)
-        return 0xBF & ~int(held)
-
-    def write_port(self, registers, port, value, offset=0):
-        pass
-
-
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("project"), p.add_argument("symbols"), p.add_argument("snapshot")
@@ -175,11 +165,7 @@ def main():
     p.add_argument("--gif")
     a = p.parse_args()
     room = Room(a.project)
-    sym = {}
-    for line in open(a.symbols):
-        name, _, value = line.partition(": EQU ")
-        if value:
-            sym[name] = int(value, 16)
+    sym = read_symbols(a.symbols)
 
     snap = Snapshot.get(a.snapshot)
     sim = from_snapshot(CMIOSimulator, snap)
@@ -187,8 +173,6 @@ def main():
     frame_t = FRAME_DURATIONS[is128]
     beam = Beam(is128)
     r, mem = sim.registers, sim.memory
-    tracer = Tracer()
-    sim.set_tracer(tracer)
     log = beam.writes
     slack = []                          # time from each write to the beam showing that line
 
@@ -212,13 +196,10 @@ def main():
         sim = CMIOSimulator(LoggedList(mem), None, None, {"frame_duration": frame_t, "int_active": 32})
         sim.registers[:] = r[:]
         r, mem = sim.registers, sim.memory
-        sim.set_tracer(tracer)
+    tracer = Machine(sim)
 
     # Run the set-up code up to the main loop.
-    while r[PC] != sym["main_loop"]:
-        sim.run(r[PC])
-        if r[T] > 5_000_000:
-            sys.exit("  FAIL the engine never reached its main loop")
+    to_main_loop(sim, sym)
     def poke(address, value):
         mem[address], mem[address + 1] = value & 255, value >> 8
 
@@ -347,6 +328,7 @@ def main():
     least = min(slack)
     print(f"{'128K' if is128 else '48K'}: {len(seen)} frames shown, cameras {seen[0]}..{seen[-1]}")
     print(f"  render starts at T={stats[0][0]}, takes {min(s[1] for s in stats)}-{max(s[1] for s in stats)} T")
+    print(f"  sound: {'music and effects on the chip' if is128 and mem[sym['music_bank']] else 'effects only'}")
     print(f"  left before the beam returns: {least} T, at the tightest line")
     print(f"  left after game logic, which takes up to {busy} T: {min(s[2] for s in stats)} T")
     if least < a.reserve:

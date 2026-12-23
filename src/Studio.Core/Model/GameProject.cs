@@ -13,6 +13,10 @@ public sealed class GameProject
     public List<Block> Blocks { get; } = [];
     public Cell Start { get; set; } = new(3, 10);
     public List<EnemySpawn> Enemies { get; } = [];
+    public Tune? TitleTune { get; set; }
+    public Tune? LevelTune { get; set; }
+    /// <summary>The steps of each effect. One with no steps is silent.</summary>
+    public Dictionary<SoundEvent, List<SoundStep>> Effects { get; } = Enum.GetValues<SoundEvent>().ToDictionary(e => e, _ => new List<SoundStep>());
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -29,10 +33,12 @@ public sealed class GameProject
     private sealed record FoeFile(string Behaviour, int Health, int Damage, int Points);
     private sealed record BlockFile(string Name, int[] Tiles);
     private sealed record EnemyFile(int Sprite, int Column, int Row, int Left, int Right);
+    private sealed record TuneFile(string Name, int Loop, string Data); // register values, deflated
     // Version 1 had no sprites. Version 2 had no blocks, start or enemies.
-    // Version 3 had no pickups or enemy behaviour.
+    // Version 3 had no pickups or enemy behaviour. Version 4 had no sound.
     private sealed record ProjectFile(int Version, string Name, TileFile[] Tiles, string[] Map, SpriteFile[]? Sprites,
-        BlockFile[]? Blocks, int[]? Start, EnemyFile[]? Enemies);
+        BlockFile[]? Blocks, int[]? Start, EnemyFile[]? Enemies,
+        Dictionary<string, string>? Effects, TuneFile? TitleTune, TuneFile? LevelTune);
 
     private const string PixelLetters = ".#o"; // clear, ink, paper
 
@@ -58,17 +64,19 @@ public sealed class GameProject
             s.Animations.Select(a => new AnimationFile(
                 a.Name, string.Join(' ', a.Steps.Select(step => $"{step.Frame}x{step.Duration}")))).ToArray(),
             s.Role == SpriteRole.Enemy ? new FoeFile(s.Behaviour.ToString(), s.Health, s.Damage, s.Points) : null));
-        return JsonSerializer.Serialize(new ProjectFile(4, Name, tiles.ToArray(), rows.ToArray(), sprites.ToArray(),
+        return JsonSerializer.Serialize(new ProjectFile(5, Name, tiles.ToArray(), rows.ToArray(), sprites.ToArray(),
             Blocks.Select(b => new BlockFile(b.Name, b.Tiles.Select(t => (int)t).ToArray())).ToArray(),
             [Start.Column, Start.Row],
-            Enemies.Select(e => new EnemyFile(e.Sprite, e.At.Column, e.At.Row, e.Left, e.Right)).ToArray()), Json);
+            Enemies.Select(e => new EnemyFile(e.Sprite, e.At.Column, e.At.Row, e.Left, e.Right)).ToArray(),
+            Effects.Where(e => e.Value.Count > 0).ToDictionary(e => e.Key.ToString(), e => string.Join(' ', e.Value)),
+            ToFile(TitleTune), ToFile(LevelTune)), Json);
     }
 
     public static GameProject FromJson(string json)
     {
         var file = JsonSerializer.Deserialize<ProjectFile>(json, Json)
             ?? throw new InvalidDataException("The project file is empty.");
-        if (file.Version is not (1 or 2 or 3 or 4)) throw new InvalidDataException($"Project version {file.Version} is not supported.");
+        if (file.Version is not (>= 1 and <= 5)) throw new InvalidDataException($"Project version {file.Version} is not supported.");
         if (file.Tiles is null || file.Tiles.Length is 0 or > MaxTiles)
             throw new InvalidDataException($"A project needs between 1 and {MaxTiles} tiles.");
         if (file.Map is null || file.Map.Length != TileMap.Rows || file.Map.Any(r => r.Length != file.Map[0].Length || r.Length % 2 != 0))
@@ -100,7 +108,41 @@ public sealed class GameProject
             }
         foreach (var sprite in file.Sprites ?? []) project.Sprites.Add(ReadSprite(sprite));
         ReadLevel(project, file);
+        foreach (var (name, steps) in file.Effects ?? [])
+            project.Effects[ReadName<SoundEvent>(name)].AddRange(steps.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(SoundStep.Parse));
+        if (project.Effects.Values.Any(e => e.Count > SoundStep.MaxSteps))
+            throw new InvalidDataException($"A sound effect can have at most {SoundStep.MaxSteps} steps.");
+        project.TitleTune = FromFile(file.TitleTune);
+        project.LevelTune = FromFile(file.LevelTune);
         return project;
+    }
+
+    private static TuneFile? ToFile(Tune? tune)
+    {
+        if (tune is null) return null;
+        if (tune.Stored is null)
+        {
+            using var packed = new MemoryStream();
+            using (var deflate = new System.IO.Compression.DeflateStream(packed, System.IO.Compression.CompressionLevel.SmallestSize))
+                deflate.Write(tune.Registers);
+            tune.Stored = Convert.ToBase64String(packed.ToArray());
+        }
+        return new TuneFile(tune.Name, tune.LoopFrame, tune.Stored);
+    }
+
+    private static Tune? FromFile(TuneFile? file)
+    {
+        if (file is null) return null;
+        try
+        {
+            using var deflate = new System.IO.Compression.DeflateStream(new MemoryStream(Convert.FromBase64String(file.Data)),
+                System.IO.Compression.CompressionMode.Decompress);
+            // Read no more than a tune can hold, whatever the file claims.
+            var registers = new byte[Tune.MaxFrames * Tune.RegisterCount + 1];
+            var length = deflate.ReadAtLeast(registers, registers.Length, throwOnEndOfStream: false);
+            return new Tune(file.Name, registers[..length], file.Loop) { Stored = file.Data };
+        }
+        catch (FormatException) { throw new InvalidDataException($"The tune '{file.Name}' is damaged."); }
     }
 
     private static void ReadLevel(GameProject project, ProjectFile file)

@@ -1,15 +1,17 @@
 # Spectrum Studio
 
 A tile and level editor that builds side-scrolling games for the ZX Spectrum 48K and 128K.
-So far: tile, map, sprite and animation editors, and an engine that scrolls 2 pixels at 25 fps
+So far: tile, map, sprite, animation and sound editors, and an engine that scrolls 2 pixels at 25 fps
 with a player, a weapon and three enemies on screen. The player walks, jumps, crouches, climbs and
 fights through a level made in the studio, with hazards, pickups, health, lives and a score.
+A 128K has music and effects on its sound chip. A 48K has beeper effects and a title tune.
 
 | Folder | Contents |
 |---|---|
 | `src/Studio.App` | Avalonia editor |
 | `src/Studio.Core` | Project model, level compiler, build pipeline |
-| `src/Studio.Cli` | `studio new` and `studio build` |
+| `src/Studio.Cli` | `studio new`, `studio build` and `studio tune` |
+| `samples/music` | The demo's tunes, made by `tools/make_demo_music.py` |
 | `engine` | Z80 engine (sjasmplus syntax) |
 | `tools` | Checks against a simulated Spectrum |
 
@@ -29,7 +31,7 @@ On Windows, install the .NET 10 SDK and put `sjasmplus.exe` on PATH or beside th
     dotnet test tests/Studio.Tests                                  # unit and editor tests
     tools/verify.sh                                                 # engine on a simulated 48K and 128K
 
-In the game, O and P walk, Q jumps and climbs up, A crouches and climbs down, and SPACE slashes.
+SPACE starts the game from the title screen. O and P walk, Q jumps and climbs up, A crouches and climbs down, and SPACE slashes.
 Hold Q while falling to grab a ladder or rope. On a swinging rope, press Q again to jump off or A to let go.
 
 `tools/verify.sh` also needs SkoolKit: `python3 -m venv .toolchain/py && .toolchain/py/bin/pip install skoolkit pillow`
@@ -65,7 +67,21 @@ Hold Q while falling to grab a ladder or rope. On a swinging rope, press Q again
   A frame with no body box uses the area of its ink. An enemy frame with no attack box uses its body box.
   A weapon frame with no attack box hits nothing.
 
+## Sound
+
+- **Music** is imported from the files trackers export for other players: YM (versions 2, 3, 5 and 6, packed or not)
+  and PSG, at 50 steps a second. Tracker projects such as `.aks`, `.akg` and `.pt3` are not read, so export from the tracker.
+  From the command line: `studio tune PROJECT.json title|level TUNE.ym`.
+- **On a 128K** the title and level tunes each fill up to 16K of their own memory bank. They load after the main game,
+  so the game still starts, without music, if they are damaged. Sound effects borrow the third channel.
+- **On a 48K** the title tune is a two-note version made from the same file: the lowest note and the loudest other one,
+  with a drum where noise starts. Only effects play during the game, because drawing leaves no time for beeper music.
+- **Effects** have up to 32 steps, 25 a second, each with a pitch, volume and noise. There are ten, one for each game event.
+  A later one in the list takes over from an earlier one. On a 48K, volume is on or off and noise replaces the note.
+- Effects and the 48K tune share 5,120 bytes. A tune too long for that is cut on the 48K, and the build says where.
+- `GAME.sna` is a 48K snapshot, so it has no 128K music. Use the tape for that.
+
 ## Engine timing
 
 Each step takes two frames. `tools/verify.sh` prints how close drawing gets to the beam.
-The tightest case is three enemies while the room scrolls. Check it after any engine change.
+The tightest cases are three enemies while the room scrolls, and the player changing pose while climbing among enemies. Check it after any engine change.

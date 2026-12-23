@@ -45,12 +45,12 @@ public class LevelTests
         Assert.Equal(project.Enemies, again.Enemies);
         Assert.Equal(project.Start, again.Start);
         Assert.Equal(project.Blocks.Select(b => b.Name), again.Blocks.Select(b => b.Name));
-        var old = GameProject.FromJson(project.ToJson().Replace("\"version\": 4", "\"version\": 2")
+        var old = GameProject.FromJson(project.ToJson().Replace("\"version\": 5", "\"version\": 2")
             .Replace("\"blocks\"", "\"a\"").Replace("\"start\"", "\"b\"").Replace("\"enemies\"", "\"c\""));
         Assert.Empty(old.Blocks);
         Assert.Empty(old.Enemies);
         // Version 3 had no pickups or fighting, so its enemies get the defaults.
-        var three = GameProject.FromJson(project.ToJson().Replace("\"version\": 4", "\"version\": 3").Replace("\"pickup\"", "\"a\"").Replace("\"enemy\"", "\"b\""));
+        var three = GameProject.FromJson(project.ToJson().Replace("\"version\": 5", "\"version\": 3").Replace("\"pickup\"", "\"a\"").Replace("\"enemy\"", "\"b\""));
         Assert.Equal(project.Enemies, three.Enemies);
         Assert.All(three.Tiles, t => Assert.Equal(Pickup.None, t.Pickup));
         Assert.All(three.Sprites, s => Assert.Equal((Behaviour.Patrol, 1, 1, 100), (s.Behaviour, s.Health, s.Damage, s.Points)));

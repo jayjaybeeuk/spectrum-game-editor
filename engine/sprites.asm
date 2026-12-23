@@ -548,7 +548,50 @@ fill_cache:
         ld (ix + first + step * 3), e
     ENDM
 
+    ; Four to the right: swap the halves of each byte, then join each to its neighbour.
+    MACRO SWAP_HALVES
+        ld a, (hl)
+        inc hl
+        rrca
+        rrca
+        rrca
+        rrca
+    ENDM
+    MACRO SHIFT_LINE_4 first, step, fill
+        SWAP_HALVES
+        ld b, a
+        IF fill
+            or 0xF0
+        ELSE
+            and 0x0F
+        ENDIF
+        ld (ix + first), a
+        SWAP_HALVES
+        ld c, a
+        xor b
+        and 0x0F
+        xor b
+        ld (ix + first + step), a
+        SWAP_HALVES
+        ld b, a
+        xor c
+        and 0x0F
+        xor c
+        ld (ix + first + step * 2), a
+        ld a, b
+        IF fill
+            or 0x0F
+        ELSE
+            and 0xF0
+        ENDIF
+        ld (ix + first + step * 3), a
+    ENDM
+
     MACRO SHIFT_LINE bits, first, step
+      IF bits == 4
+        SHIFT_LINE_4 first, step, 1
+        SHIFT_LINE_4 first + 1, step, 0
+      ELSE
         IF bits == 6            ; same as two to the left, one byte along
             ld c, (hl)
             inc hl
@@ -611,6 +654,7 @@ fill_cache:
             EDUP
         ENDIF
         STORE_4 first + 1, step
+      ENDIF
     ENDM
 
     MACRO SHIFT_FRAME bits

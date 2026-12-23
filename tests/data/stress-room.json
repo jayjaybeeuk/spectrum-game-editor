@@ -1,736 +1,792 @@
 {
- "version": 1,
- "name": "STRESS ROOM",
- "tiles": [
-  {
-   "name": "Noise 00",
-   "ink": 1,
-   "paper": 0,
-   "bright": false,
-   "flags": "Platform",
-   "pixels": [
-    "##.#....",
-    "##.#..#.",
-    ".##.####",
-    ".#.##..#",
-    ".##..#.#",
-    "#.#..#..",
-    "..#.#..#",
-    "..#.##.."
-   ]
-  },
-  {
-   "name": "Noise 01",
-   "ink": 1,
-   "paper": 0,
-   "bright": false,
-   "flags": "Platform",
-   "pixels": [
-    ".#.#..##",
-    "####....",
-    ".#.##.#.",
-    ".#.....#",
-    "..#####.",
-    "####.#.#",
-    ".##..###",
-    ".#......"
-   ]
-  },
-  {
-   "name": "Noise 02",
-   "ink": 1,
-   "paper": 0,
-   "bright": false,
-   "flags": "Platform",
-   "pixels": [
-    "##....#.",
-    "#.#.###.",
-    "###..#.#",
-    "#...#.##",
-    "#.##..#.",
-    ".####.##",
-    ".#.##.#.",
-    "#...#..."
-   ]
-  },
-  {
-   "name": "Noise 03",
-   "ink": 1,
-   "paper": 0,
-   "bright": false,
-   "flags": "Platform",
-   "pixels": [
-    "###.#..#",
-    ".#...###",
-    "#####...",
-    "...#.#.#",
-    "#.#.#.##",
-    ".#.###..",
-    ".#..##.#",
-    "##.####."
-   ]
-  },
-  {
-   "name": "Noise 04",
-   "ink": 1,
-   "paper": 0,
-   "bright": false,
-   "flags": "Platform",
-   "pixels": [
-    "##.####.",
-    ".....##.",
-    "###.....",
-    ".##..#.#",
-    "...##.##",
-    ".#.#.#.#",
-    "..#.#..#",
-    ".######."
-   ]
-  },
-  {
-   "name": "Noise 05",
-   "ink": 1,
-   "paper": 0,
-   "bright": false,
-   "flags": "Platform",
-   "pixels": [
-    "#.####..",
-    "..##.###",
-    "##..#.##",
-    "##.##..#",
-    "##.#....",
-    ".#..#..#",
-    ".##.###.",
-    "...###.#"
-   ]
-  },
-  {
-   "name": "Noise 10",
-   "ink": 2,
-   "paper": 0,
-   "bright": true,
-   "flags": "Platform",
-   "pixels": [
-    "#..##...",
-    "#...###.",
-    "##....#.",
-    "##.##..#",
-    "#....###",
-    ".#.###.#",
-    "...#..#.",
-    "##..#..#"
-   ]
-  },
-  {
-   "name": "Noise 11",
-   "ink": 2,
-   "paper": 0,
-   "bright": true,
-   "flags": "Platform",
-   "pixels": [
-    ".##.###.",
-    "##.##...",
-    ".#...##.",
-    "#.####.#",
-    "#.....##",
-    ".......#",
-    "..##.#..",
-    ".#.#.#.."
-   ]
-  },
-  {
-   "name": "Noise 12",
-   "ink": 2,
-   "paper": 0,
-   "bright": true,
-   "flags": "Platform",
-   "pixels": [
-    "..#.#.#.",
-    "#..###..",
-    "..#...#.",
-    "#.#.#.#.",
-    "####...#",
-    "##..##..",
-    "##...#..",
-    "#...#.##"
-   ]
-  },
-  {
-   "name": "Noise 13",
-   "ink": 2,
-   "paper": 0,
-   "bright": true,
-   "flags": "Platform",
-   "pixels": [
-    "...#.###",
-    ".#..###.",
-    "...###.#",
-    "##...###",
-    "####....",
-    "####.#..",
-    ".###...#",
-    "....####"
-   ]
-  },
-  {
-   "name": "Noise 14",
-   "ink": 2,
-   "paper": 0,
-   "bright": true,
-   "flags": "Platform",
-   "pixels": [
-    "##....#.",
-    "####.##.",
-    ".##..###",
-    "##.#.###",
-    ".#.#....",
-    ".####..#",
-    "..#.#.#.",
-    "#####.##"
-   ]
-  },
-  {
-   "name": "Noise 15",
-   "ink": 2,
-   "paper": 0,
-   "bright": true,
-   "flags": "Platform",
-   "pixels": [
-    "#..#.###",
-    ".#..#.#.",
-    ".#.#.#..",
-    "#..#.#.#",
-    "#....##.",
-    "#.##...#",
-    "..###...",
-    ".....###"
-   ]
-  },
-  {
-   "name": "Noise 20",
-   "ink": 3,
-   "paper": 0,
-   "bright": false,
-   "flags": "Platform",
-   "pixels": [
-    "...#....",
-    "..####..",
-    "#.......",
-    "###.####",
-    ".##.##.#",
-    "####.#..",
-    ".##.#...",
-    "#.#..##."
-   ]
-  },
-  {
-   "name": "Noise 21",
-   "ink": 3,
-   "paper": 0,
-   "bright": false,
-   "flags": "Platform",
-   "pixels": [
-    ".#..#..#",
-    "#.##....",
-    "....#.##",
-    ".#.#....",
-    "####....",
-    ".....#..",
-    "#.###..#",
-    "........"
-   ]
-  },
-  {
-   "name": "Noise 22",
-   "ink": 3,
-   "paper": 0,
-   "bright": false,
-   "flags": "Platform",
-   "pixels": [
-    ".#...###",
-    "#####.#.",
-    "#.###.##",
-    "..##.#..",
-    "#.###.#.",
-    "...#.##.",
-    "##....#.",
-    ".##..#.."
-   ]
-  },
-  {
-   "name": "Noise 23",
-   "ink": 3,
-   "paper": 0,
-   "bright": false,
-   "flags": "Platform",
-   "pixels": [
-    "##..#.##",
-    ".#.##...",
-    "....#...",
-    "#.##.##.",
-    "##....##",
-    "#.######",
-    "#...##.#",
-    "##....##"
-   ]
-  },
-  {
-   "name": "Noise 24",
-   "ink": 3,
-   "paper": 0,
-   "bright": false,
-   "flags": "Platform",
-   "pixels": [
-    "..##.##.",
-    "###..#.#",
-    ".###..##",
-    "..#.#.#.",
-    ".#....#.",
-    "######..",
-    "#....#.#",
-    ".#.#..##"
-   ]
-  },
-  {
-   "name": "Noise 25",
-   "ink": 3,
-   "paper": 0,
-   "bright": false,
-   "flags": "Platform",
-   "pixels": [
-    "###....#",
-    "#...##..",
-    "###.#.#.",
-    "......##",
-    ".#####..",
-    "..###.##",
-    "#....#..",
-    ".....###"
-   ]
-  },
-  {
-   "name": "Noise 30",
-   "ink": 4,
-   "paper": 0,
-   "bright": true,
-   "flags": "Platform",
-   "pixels": [
-    ".##..##.",
-    "#.#.###.",
-    ".#....#.",
-    "..#..###",
-    "..####..",
-    ".###.#..",
-    "#.##.##.",
-    "####.##."
-   ]
-  },
-  {
-   "name": "Noise 31",
-   "ink": 4,
-   "paper": 0,
-   "bright": true,
-   "flags": "Platform",
-   "pixels": [
-    "#####..#",
-    "#.##.###",
-    "#....##.",
-    "..#..#..",
-    ".#..##..",
-    "#.......",
-    "###.####",
-    ".##..###"
-   ]
-  },
-  {
-   "name": "Noise 32",
-   "ink": 4,
-   "paper": 0,
-   "bright": true,
-   "flags": "Platform",
-   "pixels": [
-    "###...##",
-    "##.#.#..",
-    "##.#...#",
-    ".#.#.#..",
-    ".##.####",
-    ".##.##.#",
-    ".###..#.",
-    "###....."
-   ]
-  },
-  {
-   "name": "Noise 33",
-   "ink": 4,
-   "paper": 0,
-   "bright": true,
-   "flags": "Platform",
-   "pixels": [
-    ".####.#.",
-    "#..####.",
-    ".###..##",
-    ".#.#.###",
-    "..##.#..",
-    "....#.#.",
-    "..#.#...",
-    "#####..."
-   ]
-  },
-  {
-   "name": "Noise 34",
-   "ink": 4,
-   "paper": 0,
-   "bright": true,
-   "flags": "Platform",
-   "pixels": [
-    "#.#.#..#",
-    "#..####.",
-    "......##",
-    "#...###.",
-    ".##..###",
-    "..#.##..",
-    ".##..##.",
-    ".##.####"
-   ]
-  },
-  {
-   "name": "Noise 35",
-   "ink": 4,
-   "paper": 0,
-   "bright": true,
-   "flags": "Platform",
-   "pixels": [
-    "##..##..",
-    "..###.##",
-    ".#######",
-    "#..#....",
-    "####....",
-    "#.##...#",
-    ".#....#.",
-    ".....##."
-   ]
-  },
-  {
-   "name": "Noise 40",
-   "ink": 5,
-   "paper": 0,
-   "bright": false,
-   "flags": "Platform",
-   "pixels": [
-    "..#.#..#",
-    "..##.#.#",
-    "..#...##",
-    "#.###...",
-    "###.....",
-    ".##.####",
-    "#..##..#",
-    "...###.."
-   ]
-  },
-  {
-   "name": "Noise 41",
-   "ink": 5,
-   "paper": 0,
-   "bright": false,
-   "flags": "Platform",
-   "pixels": [
-    "...#...#",
-    ".#.##...",
-    "#####.##",
-    "###.####",
-    "#..###.#",
-    "...###.#",
-    "#.#...##",
-    "######.#"
-   ]
-  },
-  {
-   "name": "Noise 42",
-   "ink": 5,
-   "paper": 0,
-   "bright": false,
-   "flags": "Platform",
-   "pixels": [
-    "#.##.###",
-    "..##.###",
-    "#######.",
-    "..##.#..",
-    "....#.#.",
-    ".####...",
-    "........",
-    ".#.#.#.#"
-   ]
-  },
-  {
-   "name": "Noise 43",
-   "ink": 5,
-   "paper": 0,
-   "bright": false,
-   "flags": "Platform",
-   "pixels": [
-    "##.####.",
-    "#..#...#",
-    ".#..##.#",
-    "#.###...",
-    "..##.#.#",
-    "##...#.#",
-    "#.#####.",
-    ".####..."
-   ]
-  },
-  {
-   "name": "Noise 44",
-   "ink": 5,
-   "paper": 0,
-   "bright": false,
-   "flags": "Platform",
-   "pixels": [
-    ".#.#.#.#",
-    "######..",
-    "##.####.",
-    "#.###..#",
-    "#...#.#.",
-    "..#...#.",
-    "#.##.#..",
-    "....#.#."
-   ]
-  },
-  {
-   "name": "Noise 45",
-   "ink": 5,
-   "paper": 0,
-   "bright": false,
-   "flags": "Platform",
-   "pixels": [
-    "##..#...",
-    "..#.#.#.",
-    ".#..#.##",
-    "####...#",
-    "..#..#.#",
-    "...#.#..",
-    "###.#..#",
-    "..###.##"
-   ]
-  },
-  {
-   "name": "Noise 50",
-   "ink": 6,
-   "paper": 0,
-   "bright": true,
-   "flags": "Platform",
-   "pixels": [
-    "..#..##.",
-    "##.#....",
-    "#.#.##.#",
-    "..#....#",
-    "####.#..",
-    "#..##...",
-    "..#.####",
-    "#....#.#"
-   ]
-  },
-  {
-   "name": "Noise 51",
-   "ink": 6,
-   "paper": 0,
-   "bright": true,
-   "flags": "Platform",
-   "pixels": [
-    ".....##.",
-    "..#.#.##",
-    "##.###.#",
-    ".#....#.",
-    ".......#",
-    "#.#.#.##",
-    "........",
-    ".######."
-   ]
-  },
-  {
-   "name": "Noise 52",
-   "ink": 6,
-   "paper": 0,
-   "bright": true,
-   "flags": "Platform",
-   "pixels": [
-    "#..#....",
-    "#.#...##",
-    "..###..#",
-    ".#.#.#.#",
-    "##.#....",
-    "#######.",
-    "#.#..##.",
-    "###..###"
-   ]
-  },
-  {
-   "name": "Noise 53",
-   "ink": 6,
-   "paper": 0,
-   "bright": true,
-   "flags": "Platform",
-   "pixels": [
-    ".##.#..#",
-    "..#.####",
-    ".#.####.",
-    ".#...#..",
-    ".....###",
-    "#####...",
-    "#####...",
-    "##...#.#"
-   ]
-  },
-  {
-   "name": "Noise 54",
-   "ink": 6,
-   "paper": 0,
-   "bright": true,
-   "flags": "Platform",
-   "pixels": [
-    ".#.###.#",
-    "#.##.#.#",
-    ".#.#.##.",
-    ".#....##",
-    "#.##.###",
-    "##.##..#",
-    "...##...",
-    "#....#.#"
-   ]
-  },
-  {
-   "name": "Noise 55",
-   "ink": 6,
-   "paper": 0,
-   "bright": true,
-   "flags": "Platform",
-   "pixels": [
-    "...#....",
-    ".#.###.#",
-    "....###.",
-    "#....###",
-    ".#..#.#.",
-    "##..#..#",
-    "######.#",
-    "#####..."
-   ]
-  },
-  {
-   "name": "Noise 60",
-   "ink": 7,
-   "paper": 0,
-   "bright": false,
-   "flags": "Platform",
-   "pixels": [
-    "#.##.##.",
-    "....####",
-    "....####",
-    "#.#..##.",
-    "#.#.#...",
-    ".##.#..#",
-    "##.#..#.",
-    "###.##.."
-   ]
-  },
-  {
-   "name": "Noise 61",
-   "ink": 7,
-   "paper": 0,
-   "bright": false,
-   "flags": "Platform",
-   "pixels": [
-    "...#.#.#",
-    "#...##..",
-    "..#.#.##",
-    "...#.##.",
-    ".#.#..##",
-    ".#.###.#",
-    ".#.####.",
-    "..#...#."
-   ]
-  },
-  {
-   "name": "Noise 62",
-   "ink": 7,
-   "paper": 0,
-   "bright": false,
-   "flags": "Platform",
-   "pixels": [
-    "#.###...",
-    ".#..####",
-    "#..####.",
-    ".###.#.#",
-    ".#...###",
-    "##..##..",
-    "####.#..",
-    "....###."
-   ]
-  },
-  {
-   "name": "Noise 63",
-   "ink": 7,
-   "paper": 0,
-   "bright": false,
-   "flags": "Platform",
-   "pixels": [
-    "###...##",
-    "######.#",
-    "#.######",
-    "#.#.#.#.",
-    "......##",
-    "..####.#",
-    "#..#..##",
-    "#...###."
-   ]
-  },
-  {
-   "name": "Noise 64",
-   "ink": 7,
-   "paper": 0,
-   "bright": false,
-   "flags": "Platform",
-   "pixels": [
-    "..#.####",
-    "#.##..##",
-    "##..##.#",
-    ".###....",
-    ".#.....#",
-    ".##.##..",
-    "#.##..#.",
-    "#..##..."
-   ]
-  },
-  {
-   "name": "Noise 65",
-   "ink": 7,
-   "paper": 0,
-   "bright": false,
-   "flags": "Platform",
-   "pixels": [
-    "#..#.#..",
-    "##.##.##",
-    ".....#.#",
-    "###.#..#",
-    "..#..##.",
-    "##.#.###",
-    "#.##.#.#",
-    "#.#..##."
-   ]
+  "version": 5,
+  "name": "STRESS ROOM",
+  "tiles": [
+    {
+      "name": "Noise 00",
+      "ink": 1,
+      "paper": 0,
+      "bright": false,
+      "flags": "Platform",
+      "pixels": [
+        "##.#....",
+        "##.#..#.",
+        ".##.####",
+        ".#.##..#",
+        ".##..#.#",
+        "#.#..#..",
+        "..#.#..#",
+        "..#.##.."
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 01",
+      "ink": 1,
+      "paper": 0,
+      "bright": false,
+      "flags": "Platform",
+      "pixels": [
+        ".#.#..##",
+        "####....",
+        ".#.##.#.",
+        ".#.....#",
+        "..#####.",
+        "####.#.#",
+        ".##..###",
+        ".#......"
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 02",
+      "ink": 1,
+      "paper": 0,
+      "bright": false,
+      "flags": "Platform",
+      "pixels": [
+        "##....#.",
+        "#.#.###.",
+        "###..#.#",
+        "#...#.##",
+        "#.##..#.",
+        ".####.##",
+        ".#.##.#.",
+        "#...#..."
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 03",
+      "ink": 1,
+      "paper": 0,
+      "bright": false,
+      "flags": "Platform",
+      "pixels": [
+        "###.#..#",
+        ".#...###",
+        "#####...",
+        "...#.#.#",
+        "#.#.#.##",
+        ".#.###..",
+        ".#..##.#",
+        "##.####."
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 04",
+      "ink": 1,
+      "paper": 0,
+      "bright": false,
+      "flags": "Platform",
+      "pixels": [
+        "##.####.",
+        ".....##.",
+        "###.....",
+        ".##..#.#",
+        "...##.##",
+        ".#.#.#.#",
+        "..#.#..#",
+        ".######."
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 05",
+      "ink": 1,
+      "paper": 0,
+      "bright": false,
+      "flags": "Platform",
+      "pixels": [
+        "#.####..",
+        "..##.###",
+        "##..#.##",
+        "##.##..#",
+        "##.#....",
+        ".#..#..#",
+        ".##.###.",
+        "...###.#"
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 10",
+      "ink": 2,
+      "paper": 0,
+      "bright": true,
+      "flags": "Platform",
+      "pixels": [
+        "#..##...",
+        "#...###.",
+        "##....#.",
+        "##.##..#",
+        "#....###",
+        ".#.###.#",
+        "...#..#.",
+        "##..#..#"
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 11",
+      "ink": 2,
+      "paper": 0,
+      "bright": true,
+      "flags": "Platform",
+      "pixels": [
+        ".##.###.",
+        "##.##...",
+        ".#...##.",
+        "#.####.#",
+        "#.....##",
+        ".......#",
+        "..##.#..",
+        ".#.#.#.."
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 12",
+      "ink": 2,
+      "paper": 0,
+      "bright": true,
+      "flags": "Platform",
+      "pixels": [
+        "..#.#.#.",
+        "#..###..",
+        "..#...#.",
+        "#.#.#.#.",
+        "####...#",
+        "##..##..",
+        "##...#..",
+        "#...#.##"
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 13",
+      "ink": 2,
+      "paper": 0,
+      "bright": true,
+      "flags": "Platform",
+      "pixels": [
+        "...#.###",
+        ".#..###.",
+        "...###.#",
+        "##...###",
+        "####....",
+        "####.#..",
+        ".###...#",
+        "....####"
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 14",
+      "ink": 2,
+      "paper": 0,
+      "bright": true,
+      "flags": "Platform",
+      "pixels": [
+        "##....#.",
+        "####.##.",
+        ".##..###",
+        "##.#.###",
+        ".#.#....",
+        ".####..#",
+        "..#.#.#.",
+        "#####.##"
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 15",
+      "ink": 2,
+      "paper": 0,
+      "bright": true,
+      "flags": "Platform",
+      "pixels": [
+        "#..#.###",
+        ".#..#.#.",
+        ".#.#.#..",
+        "#..#.#.#",
+        "#....##.",
+        "#.##...#",
+        "..###...",
+        ".....###"
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 20",
+      "ink": 3,
+      "paper": 0,
+      "bright": false,
+      "flags": "Platform",
+      "pixels": [
+        "...#....",
+        "..####..",
+        "#.......",
+        "###.####",
+        ".##.##.#",
+        "####.#..",
+        ".##.#...",
+        "#.#..##."
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 21",
+      "ink": 3,
+      "paper": 0,
+      "bright": false,
+      "flags": "Platform",
+      "pixels": [
+        ".#..#..#",
+        "#.##....",
+        "....#.##",
+        ".#.#....",
+        "####....",
+        ".....#..",
+        "#.###..#",
+        "........"
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 22",
+      "ink": 3,
+      "paper": 0,
+      "bright": false,
+      "flags": "Platform",
+      "pixels": [
+        ".#...###",
+        "#####.#.",
+        "#.###.##",
+        "..##.#..",
+        "#.###.#.",
+        "...#.##.",
+        "##....#.",
+        ".##..#.."
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 23",
+      "ink": 3,
+      "paper": 0,
+      "bright": false,
+      "flags": "Platform",
+      "pixels": [
+        "##..#.##",
+        ".#.##...",
+        "....#...",
+        "#.##.##.",
+        "##....##",
+        "#.######",
+        "#...##.#",
+        "##....##"
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 24",
+      "ink": 3,
+      "paper": 0,
+      "bright": false,
+      "flags": "Platform",
+      "pixels": [
+        "..##.##.",
+        "###..#.#",
+        ".###..##",
+        "..#.#.#.",
+        ".#....#.",
+        "######..",
+        "#....#.#",
+        ".#.#..##"
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 25",
+      "ink": 3,
+      "paper": 0,
+      "bright": false,
+      "flags": "Platform",
+      "pixels": [
+        "###....#",
+        "#...##..",
+        "###.#.#.",
+        "......##",
+        ".#####..",
+        "..###.##",
+        "#....#..",
+        ".....###"
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 30",
+      "ink": 4,
+      "paper": 0,
+      "bright": true,
+      "flags": "Platform",
+      "pixels": [
+        ".##..##.",
+        "#.#.###.",
+        ".#....#.",
+        "..#..###",
+        "..####..",
+        ".###.#..",
+        "#.##.##.",
+        "####.##."
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 31",
+      "ink": 4,
+      "paper": 0,
+      "bright": true,
+      "flags": "Platform",
+      "pixels": [
+        "#####..#",
+        "#.##.###",
+        "#....##.",
+        "..#..#..",
+        ".#..##..",
+        "#.......",
+        "###.####",
+        ".##..###"
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 32",
+      "ink": 4,
+      "paper": 0,
+      "bright": true,
+      "flags": "Platform",
+      "pixels": [
+        "###...##",
+        "##.#.#..",
+        "##.#...#",
+        ".#.#.#..",
+        ".##.####",
+        ".##.##.#",
+        ".###..#.",
+        "###....."
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 33",
+      "ink": 4,
+      "paper": 0,
+      "bright": true,
+      "flags": "Platform",
+      "pixels": [
+        ".####.#.",
+        "#..####.",
+        ".###..##",
+        ".#.#.###",
+        "..##.#..",
+        "....#.#.",
+        "..#.#...",
+        "#####..."
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 34",
+      "ink": 4,
+      "paper": 0,
+      "bright": true,
+      "flags": "Platform",
+      "pixels": [
+        "#.#.#..#",
+        "#..####.",
+        "......##",
+        "#...###.",
+        ".##..###",
+        "..#.##..",
+        ".##..##.",
+        ".##.####"
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 35",
+      "ink": 4,
+      "paper": 0,
+      "bright": true,
+      "flags": "Platform",
+      "pixels": [
+        "##..##..",
+        "..###.##",
+        ".#######",
+        "#..#....",
+        "####....",
+        "#.##...#",
+        ".#....#.",
+        ".....##."
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 40",
+      "ink": 5,
+      "paper": 0,
+      "bright": false,
+      "flags": "Platform",
+      "pixels": [
+        "..#.#..#",
+        "..##.#.#",
+        "..#...##",
+        "#.###...",
+        "###.....",
+        ".##.####",
+        "#..##..#",
+        "...###.."
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 41",
+      "ink": 5,
+      "paper": 0,
+      "bright": false,
+      "flags": "Platform",
+      "pixels": [
+        "...#...#",
+        ".#.##...",
+        "#####.##",
+        "###.####",
+        "#..###.#",
+        "...###.#",
+        "#.#...##",
+        "######.#"
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 42",
+      "ink": 5,
+      "paper": 0,
+      "bright": false,
+      "flags": "Platform",
+      "pixels": [
+        "#.##.###",
+        "..##.###",
+        "#######.",
+        "..##.#..",
+        "....#.#.",
+        ".####...",
+        "........",
+        ".#.#.#.#"
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 43",
+      "ink": 5,
+      "paper": 0,
+      "bright": false,
+      "flags": "Platform",
+      "pixels": [
+        "##.####.",
+        "#..#...#",
+        ".#..##.#",
+        "#.###...",
+        "..##.#.#",
+        "##...#.#",
+        "#.#####.",
+        ".####..."
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 44",
+      "ink": 5,
+      "paper": 0,
+      "bright": false,
+      "flags": "Platform",
+      "pixels": [
+        ".#.#.#.#",
+        "######..",
+        "##.####.",
+        "#.###..#",
+        "#...#.#.",
+        "..#...#.",
+        "#.##.#..",
+        "....#.#."
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 45",
+      "ink": 5,
+      "paper": 0,
+      "bright": false,
+      "flags": "Platform",
+      "pixels": [
+        "##..#...",
+        "..#.#.#.",
+        ".#..#.##",
+        "####...#",
+        "..#..#.#",
+        "...#.#..",
+        "###.#..#",
+        "..###.##"
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 50",
+      "ink": 6,
+      "paper": 0,
+      "bright": true,
+      "flags": "Platform",
+      "pixels": [
+        "..#..##.",
+        "##.#....",
+        "#.#.##.#",
+        "..#....#",
+        "####.#..",
+        "#..##...",
+        "..#.####",
+        "#....#.#"
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 51",
+      "ink": 6,
+      "paper": 0,
+      "bright": true,
+      "flags": "Platform",
+      "pixels": [
+        ".....##.",
+        "..#.#.##",
+        "##.###.#",
+        ".#....#.",
+        ".......#",
+        "#.#.#.##",
+        "........",
+        ".######."
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 52",
+      "ink": 6,
+      "paper": 0,
+      "bright": true,
+      "flags": "Platform",
+      "pixels": [
+        "#..#....",
+        "#.#...##",
+        "..###..#",
+        ".#.#.#.#",
+        "##.#....",
+        "#######.",
+        "#.#..##.",
+        "###..###"
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 53",
+      "ink": 6,
+      "paper": 0,
+      "bright": true,
+      "flags": "Platform",
+      "pixels": [
+        ".##.#..#",
+        "..#.####",
+        ".#.####.",
+        ".#...#..",
+        ".....###",
+        "#####...",
+        "#####...",
+        "##...#.#"
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 54",
+      "ink": 6,
+      "paper": 0,
+      "bright": true,
+      "flags": "Platform",
+      "pixels": [
+        ".#.###.#",
+        "#.##.#.#",
+        ".#.#.##.",
+        ".#....##",
+        "#.##.###",
+        "##.##..#",
+        "...##...",
+        "#....#.#"
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 55",
+      "ink": 6,
+      "paper": 0,
+      "bright": true,
+      "flags": "Platform",
+      "pixels": [
+        "...#....",
+        ".#.###.#",
+        "....###.",
+        "#....###",
+        ".#..#.#.",
+        "##..#..#",
+        "######.#",
+        "#####..."
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 60",
+      "ink": 7,
+      "paper": 0,
+      "bright": false,
+      "flags": "Platform",
+      "pixels": [
+        "#.##.##.",
+        "....####",
+        "....####",
+        "#.#..##.",
+        "#.#.#...",
+        ".##.#..#",
+        "##.#..#.",
+        "###.##.."
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 61",
+      "ink": 7,
+      "paper": 0,
+      "bright": false,
+      "flags": "Platform",
+      "pixels": [
+        "...#.#.#",
+        "#...##..",
+        "..#.#.##",
+        "...#.##.",
+        ".#.#..##",
+        ".#.###.#",
+        ".#.####.",
+        "..#...#."
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 62",
+      "ink": 7,
+      "paper": 0,
+      "bright": false,
+      "flags": "Platform",
+      "pixels": [
+        "#.###...",
+        ".#..####",
+        "#..####.",
+        ".###.#.#",
+        ".#...###",
+        "##..##..",
+        "####.#..",
+        "....###."
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 63",
+      "ink": 7,
+      "paper": 0,
+      "bright": false,
+      "flags": "Platform",
+      "pixels": [
+        "###...##",
+        "######.#",
+        "#.######",
+        "#.#.#.#.",
+        "......##",
+        "..####.#",
+        "#..#..##",
+        "#...###."
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 64",
+      "ink": 7,
+      "paper": 0,
+      "bright": false,
+      "flags": "Platform",
+      "pixels": [
+        "..#.####",
+        "#.##..##",
+        "##..##.#",
+        ".###....",
+        ".#.....#",
+        ".##.##..",
+        "#.##..#.",
+        "#..##..."
+      ],
+      "pickup": null
+    },
+    {
+      "name": "Noise 65",
+      "ink": 7,
+      "paper": 0,
+      "bright": false,
+      "flags": "Platform",
+      "pixels": [
+        "#..#.#..",
+        "##.##.##",
+        ".....#.#",
+        "###.#..#",
+        "..#..##.",
+        "##.#.###",
+        "#.##.#.#",
+        "#.#..##."
+      ],
+      "pickup": null
+    }
+  ],
+  "map": [
+    "03030403020302040000030505030103010404040504040102030503020205030304030201020404050504010200050002050301020402030001030001010003000100000304050503000002000403050501020403000202030503020001050304020303050505030402010100020203000504020401010505000401030501020404050501010201050105030303020500040000020101010303040402030402030200040400010405030100000000010201050303050404020505020403000503030100050502010504000505030500020205000504030204000402050305050004050305050500030305000400000404030201030500010204050403050104",
+    "03050204040205050003040403010201030304040501040500040404030203030500050502010502030200020000050003010301010001000000050004050000020301020000030404010104040301020403040405010204000500000402000300000500050204020404020303000501020505010404050002050300030501020002020102040104010400010503020501030502030403000200040205040201010105010302020003040103030004020001000303010005030405010101020205020205020401000102030404000200010501020501000305020502010000030204020503020405020304020204000301040302020500000404000104010403",
+    "0809090A060609070B0A07090B090906090B070B0B09070B080A06080807080B0A08090709080A08070806080A0A08090808070808080708090B090B090B070906060A0708060A0B080609060A0B0B08070608070A080A090B070A060608060B0906070B080B0A0709080B07060609090A0B0B06090809060708090A0A090A070A0A0B06080B090B07070A09060B090B0907080608060806070A08090B09080608060907080A0707060B090A060A0A08060B09080608070A0B0706070B0B0A0B090A0A0B0607090B060B060A090A07060B090B09070707060A090A0A080B0B08070A0A0809070B080A080B070B0B08080A0B080A0B07070A0B06060708070B08",
+    "07070B0B060A07090808070B08090606070B0909080809080A07080808090A070A0807090606080609070908060808060B0B0A09090909080A0B09070B09090806060B070B08080A090B09060906090A0706070B0909070B07070A060B08080A0907090B090A07060A070B070706080A060608080706080B0B0707060B070A0908070607070A0907090A09070A06090707060B0707070A0A0B070A08060A0806080A08070B0A09090A0A0B0A07070A0A06090B090807090B0A09080B0A070606080A09070B0B090A08080709070A090A080A07070A0708060B060B07090A070B08090B0609070B0B06080B080A070906090809070B06070A060B0907060A0909",
+    "0E100F0C1110110F0F0D100C10110C110D110E0C0D0F110D0F0D0D0E100F110C100C0C110F0F0E0D0C100F0D0F0D0D0D0D10110E11110E0F1010100D0D0E0C100C0C100E0C10110D0F100C0F110D100C110D0E11110E0F110D0F0F0C0F0E0C0E0D100E0E110C0C0F0F0E110D0E11110D110E0E0D0C0C0C110D100F0E110C0E10100E0C11110D0C0D0F0E0E0F0C0F0C0E110F0D0D10100F100E0C0C0D0F110D0E0C100D1011100D0D0F0D1011110E0D0D0D10110C0D0C100E0E0E0C0D110C0C0F110F110F0E110D0F0F0E0F0E0E0F0D0E0C0E0D110C0F0C0C0C100F0C110D0D110F11100F0D10100E0D110D0D0C0E0E0C0C100D0D0E10100F110C0F100E0D0D10",
+    "0C0E0D110F100C0F0F0D0C0C11110E0E0F0E100E0F101010110C0D0F0E10110F0E110C0F0E0C0D0E0F11110D0D0E1110100C0D100E0C110C0E11100C0D1111100F100D0F0F0C0D0F0E100E110F0C100F0D1111100D0F0F0C10110E10100D0C110D0D0C0E0D0D111010110F100F0D0D0C0D10100C110D100C0C0D100E0D0E0E110D0C0E0F0E100C100C110F0C11110E0E0E11110F0E0F0F0E110C1011110C110C0F0C0D0C110C0D0F0C0D0E0D0E0E0F0F11101011100D110F0F0C110C0C0E11100F0D110E0F0D1110110F0F110F0D0D0F0C0E0E0F0F0E0C101111110C0D110F0F0D0F0C110D11110F0F0E100D0C10110D0C100D1010110F110E0E0F0D0C110F0F",
+    "17171614151714131413171516151417161514141512121415171714161316141313131417131512171515131312121315161715131416151412141312171514171714171516121717171312131615151212141714141214151214141617131417141314161416121712131315141415131412141216171616121516151216161512121616121512151314161215151614131213151514151716121515161614121215131413121514121616141712131614131314121317141616121516151615151416171615131713121314131717131313171315131215161615151617171516171617171515141513171713151214161315131315151717121417131713",
+    "14161716151413161717121716151712121212171212131614121315141714171413171315121412151514161212171213151617131312171315161214171614171413151212141312161412131412131417161515131213141217131317131316161512121316141717131412121413151416131413141612141612131515171212151517121417151514131315161316171617131315171713171415131213121412171213151417151515151716171617171514121317141316171215131412121717131317151314141714131217131614141317171212141713171615151517121316141212131313151317151516141212161516141417141714141212",
+    "1B1A1A181D1C1B1A181B1A1D1B1D1B1C1C1C19191C181B1A191A191D181C191B1B1C1A1C1D19181A191D1A1C191B1B18191A1C19191B181B1C1D1B1C1D181B181D1D1A1B1B181D1C1B1B181A1C181A1A1A1C18191C18191A1D18191A1D1B1C19181C1B1C181B1A1D191B1B1C1A1D1A1B1C181C19181D18191C1C1D1A1B1C19191D191B18181A1D1D1D1A1D1A1D1A1A1A1B1B1B1B1A1A1C1D1B19191D1B1A1D1D1A1B1C1B1C181A1C1B1A1B191B191D1D1B19191A181D1C1C1C1A191B1D1B1A1A191C181D1B1A181A1B1D1B1B181B1A1B1C191A19191D1B18181A191B1D1C1B1C191B1918191D1B1A1D1D1A1B1A181B1819181C1A1B1A191A1B1A1B1A1D1D1A18",
+    "1D1A181A191D1C181C1D1A181A1A181B1B1A1C1A1A191B18181B1B1A181B1D19191A19191B191A1A191D1D1D191C181C1B1A1D1D1B1B1B1A1B1B18191A181A181D1B1C1D1D1B1A1919181A1B1B1B1A1B1C181B1C1A1D1C1D181D1C191B181D191B181B1D1C1919181C1D1C1818181D1A181D1C1C1D1A1B1D1B181B1D1B1A1D1B1B1B1C1C1C191B1C1B1B181A1A1D191A1D1818191D1D18181A1A18191B1B1C181B1C1C1B181D1B181819191C1B1D1B1A191A1C191C1C191C19191C191D1918191B1C1B1A1B1D1B1C181B191D1B1A1C181C1A181C191B1A191C1B1C1C1A1A181D1D1D181D1A1B1B1A1B1D1C1B1B1B1C18181B1A1918181A181D191D1B1819191B",
+    "231E1F23202123201F1F1E20232122222122201F1E20211F1F1F1F201E201F21232220231F2121231E2022201F1E22221F21221F20211F2020201E1F1F201F231E1E231E21201F22231E231E221F1F1F1E211F1F21201E212222202320221F2222221E1F1E21211F22201E23201F202321201E1E1E20221F1E201F1E1E1E201F1E232021232322232120221E1F1F2023231E201F201F2121212022221E1F1F1E1F1E232022201E1E2222201F222023201E1F23211F211F1F1E211E211F221F20202222232221211E1E2320212123211F22201F232020231F221E232120201E231F1F20212320221E1E23211F2121221F2020221F201E201F20201F1E211F211F",
+    "22221E211E211F2120222221221F23231E23221F1F212121232020221E2222232323201E212322211F1F22201E211E2321211E211E221E1F202122232320202323201F211F1F232122231E1F1F221F22201F1E1F211E2220222320202323211F20211E1F211F2023201E21222121201E2121231F2023231E2220211F2023212021221E1F231F231E1F20201F221F212020231E23231F2122202023222221202220211E1E1E222023201F2122221F1F201E21212322202022211E211F231F211E222022221E1E1E201F211E1F1E211F1E23211E1E1F211F23212121201E222022231E221E23222222201E1F2223221F1E211E1F202321221E222120201F21211E",
+    "27262429292924262925282827242724292824252427282728262824252727282625282425262824272929282725252627272628272826292729282824242528252528292627282424242529262529252825282428252426292628292926262726252428282725252724252426262527292525272928252728272425282429252424262528272826252829252528252729242725262626272528292429252925262529292729292629252627272527282928262425252825272428242727282728272425242725282925272829282928282827262924272929262826262527292825252425242629272925272926242726272727252426252525262929292829",
+    "26282827272926262926262527272926242825292429292525262529282727262427262526242527252728282824292927252425272427282829252727282425242624282725272725292528242625272629252827282928272425252426272924252924272628252625252628252926272825282529242528272626292724292724252725262625242927272626262828292825282525272924252626282726292724272927252427272526282927252829272929242529272626272624242826252524262725282929242424272727272527252425262625242425272926272626242927252626262828262426252627282928252426272424272626242529"
+  ],
+  "sprites": [],
+  "blocks": [],
+  "start": [
+    3,
+    10
+  ],
+  "enemies": [],
+  "effects": {},
+  "titleTune": null,
+  "levelTune": {
+    "name": "Every register",
+    "loop": 37,
+    "data": "7dXpe1XV2cfxNew17b3XWvuM\u002Bwz7nJNgICQIMoWEDAQFRAaxggxGHAEDYtVaFNCiFIfroUVEilBHQFrqWGh5pOIQEQUUrWADYk2xKljQIiIOVBnuJ//Fc129eLle3\u002Bv3\u002BS7wjLkTuyYs2i39Bee75OW\u002Bq2QkhyCYyS9hy1w/5/mZ33qwm42U5W4CpZzE84/a1ex724IDks7i918Cx4RsKrUN6XRwuBZW4H3kOjeMp2Js5ROqhYxWxxl1s8Sunw97nQifdHUgc3zCRzAa71UXGLe\u002BlCwuetC\u002B6wz0L7OpkJViL5RBTL0o/yPjPTxUnL8WvlQbvUVe7mwvCp\u002B5gE3zvlXdtVuTiOGpF8NkMRl/LVwuRXLycYjrI94WooshSu9crOu9uOqtUl3TMvfeK3ABe91Oc9jZKMPXXgCb9T5xUhV7Z9zg4dNyN1qjTijVhEU0bzkM87ldJIqOLcUuWgonbSMarOI94riw4QUnjn5pajkakC9mvnkTVphyhXW8MaHcb0/DGJ0ht0gmcSp/1k6bpYNEnROvU57XPhZ\u002Bimv9CkltVqJ9veBH\u002B79e5MQTcROUzZEPOHO8Q74X4BSL94JDYrv5zuU0Q1XHzVBtr3c2e7ZrKp15bZi3Qm/CN7Cs5IRc2QpJ\u002B72HdLFbPlk43A8uYhXeVqvKRMxdOgd/j9d7qzGuLyqx9kG4jcW4L1i/MOF9tQm6mHHiUk5qY6hQOqgn4JjXm9hBrEh/kYW3cUbuMglOfO/dq6CHW0vGEk2idOmDzQ5Xn4kGJ9HEguyqIVBl55EOERMlS69dCn3JXncLigc4UiqjF9LXnd\u002BRREoGpd8vhTJkaNZJ1wbYdAyGVvcvaBzjXVwVfdRBn3YPiMParaNu8QSCwTrHEbZN6Wzhhla4Vm0UL3lWlLLpESPEj36CTvB5hZ8sHu0Fm1EN246SNJEpvvMvGKU3oRkqrjBLtz\u002BGFokK3FOlc0UmblsHb6Ht/mU82SfJwzv7wXK1kIwnudA4uT236uPiYX0/SYU5rBpWwEd8LX2K0EHSSV71Fdxi\u002B6EpTHgpFdZ84l5OX6LlXFeFXqF6HhzxCX3VQc2ZlHNiBTTY5/k6X3UtMbFil1ums2KviCkV49/ug63iHLPRYUiF2J0Pb5A8n2JQI4sVvTx7S8e5r3O1GeQ\u002BNwqu1pXeDX4uE5PFF5dCM/uCdPVJf\u002BXjk0\u002BYYWYueRGhMM9iQ9rgp85y8gDlndcMv90Pw6VEWx3bRBG6/n0xR0Ui4adJIor6N8N9/mtqPImEzvCHXoXzzQZyCul6QlnDOudV91553BHlAQ62jYd7TYuT8wQukFJSQ6P\u002BVNQRxpxC4qxf053qbvNbhapKhcxFN8Bq/gUZ7bEBUdabOhwmmPVopI41a\u002Bu\u002BP99dTqfKv3vBICbEs33gAZb1J7mBn0vxlWXwrH6PlCsnJDxXc1hXiL1oGU32cgqZ/hOhnlb7/6SxykKezBwKk/laMlzRhkQUPDBefm7fpUN5QUdG3jkeDsgv2fc0UZamYoYP39slbkHJmnguPHcZD9APbKWO1xRSSXExIHvESwvUJHx34lzo7\u002B8RizrH4oT5R2\u002BmbaYksZMXBeRfPQC\u002BMEftMoIbNI5ay\u002BFa\u002BgqZJLKI5OlDV/lvsnr/Ki77RSqnF0GrPEd8oKOMnwzCa\u002BAlus8boTyk8pwecbvbCz2Kw6YgSrVPhA\u002BNFN8proqGreoNa/Wl7gacsIyRH47yT9WFerFxSnGW6LoZ2unF3t9JKpfmhbV94Q/4IJ6lEuWFNDvYznfqZqfMJJ1EmKu9FA44j\u002BJa7LjxeHzfrbDPrGBP\u002B4UG4oXH1pA682vvjzTTLwrkyC9gMZukHT9Z5qv8oUZ4DU/hO0WJigR/7llvHAo54FijJuapVfCykXgQ55XCOnUbYIGeIB8l2bQtoUePioi/QZdYUo4KqqkK1ni3W4qSfdPJ2A0rYDSaJohiBaszNy5xZrBG\u002BzOTKGNeofefQCjBLlaZs4opOeUA9EfAliO/ixvL/qq7t5L\u002BAt0iM3WBU9zxH9hpS36aB9VemB/3xhl3z7h7xt3/MndLapY\u002BYb2GYim6ba57k9ODHjAojkpyYNhp5BXUdfM9jFs6\u002BXtYgwBP58FZCWP3d7Hfiif13TysRUkxei4sFc\u002BL5bTYuTEyogY\u002BViPFE67H8vkMrpdvkj5olSrEVJhYXA0fokP2ccsrHZuvq4Ht/JjX6mAqsjn2lTvbPSlnilJT4MR6PAihybOsyCd02pZ1wM3mhLOfhU2ikKg47L4guso2Rc4O0\u002B7PX4c2uVffxHAPwv0Pv4EO/orYQUnvpEn/pN1drE66EwWpTxp2\u002Bi/QU41yf2DFbDaK6Smwh7nuAoR75oW5Yo2a7o91jqtsfTJIPhWDHXau7EZZ5\u002B7Coachbtvcu6jfWSXnz0uc2XgbHWKcfOTEcD\u002BYpU\u002BrOiEHhSU8fBcMxdvwbpauL5Zys/7gfaObkMejWCqZ6/4cbCfNpCtRyi/l178OL/NryOOS9M\u002BY5ODRqNVMxcgLmksl52AlTMJlaC0VjcgW9FzYQJN0qk12MWFh5hzewpv9YyjWpJFRH8II/162jibL/TC84h/wo3gGX6KCuIicQYPlJhmZWdY0eG7wcitYvNDdI0KDCsnmP8Ipv7v6kefLiBM\u002B1\u002BHdxfvJc6Vyfea2VcA98gO6RWXr8padNxNmi//xx5l0TUbG1nd3x/rlfr3yaMnHnwI85f5EfIISySLP/bkN7hZ3sJEsGFCKbEs7HsHaOFK6L5LRgjFwyL2Y3Gj8nqWCM/I\u002BGEVqyD26EJli/sRZ/hG1VhxFksbSzmdb4Ag5IZ7R2byXTv78Wujm/kNdINPlYejnNjvb1ET0pCtjqZx9dgfMU6edmb6IJ/Kk5yK4UF\u002BHjrrqnCxxlzxuqtAkWoVIj3wUe\u002BFtSMo\u002BrLVz/Vqx1rvhEX853s9kV5m20z5mt1twbhKq0iTzVwbwsP0cL5SlSorY7GlwQk5nt/JUmC3gDS10nLeD7RGoPmZzXbt2avMhf1MXEl6UYvfDY7oP3qBSnlDpr5fxCvwRn8tSFmMWbYT3VRPqcCnCifCyXbDaaxTrWT7rF4O1B\u002B3f5D3qER7LZ/xS8DAc8z7379Pxs/1S6RUBg\u002BW//b7KN0rmr/6de775K5/jEZrNpVJHYart5j0teKPrF7Nfdv6QGA9Y0c1GYt3t/JdsitiivfqMdjqK8A65yj6og7Jk0Tm/DhqcelStcSUPArPAPSi/o0NVvCGB5de9YbK8S76Ns2HGKYxPwlaywq3EtGc6zHU/j//Gm0V3MadHSOiLVWC9oWQYSww0mtrDUGGH4AmOk0rE9anb2Al9j7PVpLIusVcvg7SaLJp8Uik0fqcCnqEFnVNu2sT0lxvtajldz7MmGwr33hxssk85L7OgStF4w/uQUO3mMy2bjfJun2VX4iW03cFxw5P2PNDOb6SHNQ6QaPkc7nQz7mqW78FK/sQUO6beNtv8VJgy9sgMWIky\u002BCsa9woZp6w7PKQMOUCjyNfiT2\u002B5LeQROcRJ4UQy/eSTMEOvRjsoq0ERHj4IdrJTKEtiJpXJ9rqb9jahfw0qpIMiN1NhvnMjH2BRN4foAQ3wT3Gls9yS\u002BlyWl54U/cxAbzrKOCYd9DwECfuD3S8LmMRZ22OwQTn\u002B6xKXSy/1zGqzm4xzOzweOPHAdoFvnNUEeCoV2vTYPOwlY1S1TFf62K\u002Bv0mPMAbEV2QbCSld/AAXyhvgEx84Wgdh/ACJ/DL5HOd2E721ZqBt1P1mBlEmw8K4AJvI7VEp5hriFxAtQxufL6/1UY5ZHfrtzH0P0Y2V7x1Ryxya4jW7DRotcPJka9ilMlzu074UmZVLvLqRz3dn8XF/3KfHi/nGwhW0UE3XgYzeUQ2CV/yl5lehkkMWjXuREDqUzKEumk3j1MWj3MRro5U3opffshgZ\u002B3LNclvued0ct7277sCWIDkhgjuKwAK03l3hRt5xVLbfCdc4Yut1qN8ULm07hWplR91ujgpQ9fju0osisk7Q67pJha\u002BCUczkb6Ho5i9WxJjqJuHyUiNVlkLdlCiwjTWoHokQa/vRuOK4LapgpRjyHv6khHzgrTBVxaScwS1ughQ5g80hYG3mlgTdBs\u002BzTKYyxMpX5Ik264Mv532iuOk3NjnKYjarxAc4HIMvrtoNRbfwoyfiJjN\u002B3TVarpardMQNimE/bCadph/mZm2PxYkr9Cz5GE/0Gnsg7RVXn0QdtQk93LDL56OP34Ed8LhvLSSFP0aoqiNHFpM7KLvli/qAyIRtOf2VKSVZI97oPzrTxTBvPtPG/q43/v6//Aw=="
   }
- ],
- "map": [
-  "03030403020302040000030505030103010404040504040102030503020205030304030201020404050504010200050002050301020402030001030001010003000100000304050503000002000403050501020403000202030503020001050304020303050505030402010100020203000504020401010505000401030501020404050501010201050105030303020500040000020101010303040402030402030200040400010405030100000000010201050303050404020505020403000503030100050502010504000505030500020205000504030204000402050305050004050305050500030305000400000404030201030500010204050403050104",
-  "03050204040205050003040403010201030304040501040500040404030203030500050502010502030200020000050003010301010001000000050004050000020301020000030404010104040301020403040405010204000500000402000300000500050204020404020303000501020505010404050002050300030501020002020102040104010400010503020501030502030403000200040205040201010105010302020003040103030004020001000303010005030405010101020205020205020401000102030404000200010501020501000305020502010000030204020503020405020304020204000301040302020500000404000104010403",
-  "0809090A060609070B0A07090B090906090B070B0B09070B080A06080807080B0A08090709080A08070806080A0A08090808070808080708090B090B090B070906060A0708060A0B080609060A0B0B08070608070A080A090B070A060608060B0906070B080B0A0709080B07060609090A0B0B06090809060708090A0A090A070A0A0B06080B090B07070A09060B090B0907080608060806070A08090B09080608060907080A0707060B090A060A0A08060B09080608070A0B0706070B0B0A0B090A0A0B0607090B060B060A090A07060B090B09070707060A090A0A080B0B08070A0A0809070B080A080B070B0B08080A0B080A0B07070A0B06060708070B08",
-  "07070B0B060A07090808070B08090606070B0909080809080A07080808090A070A0807090606080609070908060808060B0B0A09090909080A0B09070B09090806060B070B08080A090B09060906090A0706070B0909070B07070A060B08080A0907090B090A07060A070B070706080A060608080706080B0B0707060B070A0908070607070A0907090A09070A06090707060B0707070A0A0B070A08060A0806080A08070B0A09090A0A0B0A07070A0A06090B090807090B0A09080B0A070606080A09070B0B090A08080709070A090A080A07070A0708060B060B07090A070B08090B0609070B0B06080B080A070906090809070B06070A060B0907060A0909",
-  "0E100F0C1110110F0F0D100C10110C110D110E0C0D0F110D0F0D0D0E100F110C100C0C110F0F0E0D0C100F0D0F0D0D0D0D10110E11110E0F1010100D0D0E0C100C0C100E0C10110D0F100C0F110D100C110D0E11110E0F110D0F0F0C0F0E0C0E0D100E0E110C0C0F0F0E110D0E11110D110E0E0D0C0C0C110D100F0E110C0E10100E0C11110D0C0D0F0E0E0F0C0F0C0E110F0D0D10100F100E0C0C0D0F110D0E0C100D1011100D0D0F0D1011110E0D0D0D10110C0D0C100E0E0E0C0D110C0C0F110F110F0E110D0F0F0E0F0E0E0F0D0E0C0E0D110C0F0C0C0C100F0C110D0D110F11100F0D10100E0D110D0D0C0E0E0C0C100D0D0E10100F110C0F100E0D0D10",
-  "0C0E0D110F100C0F0F0D0C0C11110E0E0F0E100E0F101010110C0D0F0E10110F0E110C0F0E0C0D0E0F11110D0D0E1110100C0D100E0C110C0E11100C0D1111100F100D0F0F0C0D0F0E100E110F0C100F0D1111100D0F0F0C10110E10100D0C110D0D0C0E0D0D111010110F100F0D0D0C0D10100C110D100C0C0D100E0D0E0E110D0C0E0F0E100C100C110F0C11110E0E0E11110F0E0F0F0E110C1011110C110C0F0C0D0C110C0D0F0C0D0E0D0E0E0F0F11101011100D110F0F0C110C0C0E11100F0D110E0F0D1110110F0F110F0D0D0F0C0E0E0F0F0E0C101111110C0D110F0F0D0F0C110D11110F0F0E100D0C10110D0C100D1010110F110E0E0F0D0C110F0F",
-  "17171614151714131413171516151417161514141512121415171714161316141313131417131512171515131312121315161715131416151412141312171514171714171516121717171312131615151212141714141214151214141617131417141314161416121712131315141415131412141216171616121516151216161512121616121512151314161215151614131213151514151716121515161614121215131413121514121616141712131614131314121317141616121516151615151416171615131713121314131717131313171315131215161615151617171516171617171515141513171713151214161315131315151717121417131713",
-  "14161716151413161717121716151712121212171212131614121315141714171413171315121412151514161212171213151617131312171315161214171614171413151212141312161412131412131417161515131213141217131317131316161512121316141717131412121413151416131413141612141612131515171212151517121417151514131315161316171617131315171713171415131213121412171213151417151515151716171617171514121317141316171215131412121717131317151314141714131217131614141317171212141713171615151517121316141212131313151317151516141212161516141417141714141212",
-  "1B1A1A181D1C1B1A181B1A1D1B1D1B1C1C1C19191C181B1A191A191D181C191B1B1C1A1C1D19181A191D1A1C191B1B18191A1C19191B181B1C1D1B1C1D181B181D1D1A1B1B181D1C1B1B181A1C181A1A1A1C18191C18191A1D18191A1D1B1C19181C1B1C181B1A1D191B1B1C1A1D1A1B1C181C19181D18191C1C1D1A1B1C19191D191B18181A1D1D1D1A1D1A1D1A1A1A1B1B1B1B1A1A1C1D1B19191D1B1A1D1D1A1B1C1B1C181A1C1B1A1B191B191D1D1B19191A181D1C1C1C1A191B1D1B1A1A191C181D1B1A181A1B1D1B1B181B1A1B1C191A19191D1B18181A191B1D1C1B1C191B1918191D1B1A1D1D1A1B1A181B1819181C1A1B1A191A1B1A1B1A1D1D1A18",
-  "1D1A181A191D1C181C1D1A181A1A181B1B1A1C1A1A191B18181B1B1A181B1D19191A19191B191A1A191D1D1D191C181C1B1A1D1D1B1B1B1A1B1B18191A181A181D1B1C1D1D1B1A1919181A1B1B1B1A1B1C181B1C1A1D1C1D181D1C191B181D191B181B1D1C1919181C1D1C1818181D1A181D1C1C1D1A1B1D1B181B1D1B1A1D1B1B1B1C1C1C191B1C1B1B181A1A1D191A1D1818191D1D18181A1A18191B1B1C181B1C1C1B181D1B181819191C1B1D1B1A191A1C191C1C191C19191C191D1918191B1C1B1A1B1D1B1C181B191D1B1A1C181C1A181C191B1A191C1B1C1C1A1A181D1D1D181D1A1B1B1A1B1D1C1B1B1B1C18181B1A1918181A181D191D1B1819191B",
-  "231E1F23202123201F1F1E20232122222122201F1E20211F1F1F1F201E201F21232220231F2121231E2022201F1E22221F21221F20211F2020201E1F1F201F231E1E231E21201F22231E231E221F1F1F1E211F1F21201E212222202320221F2222221E1F1E21211F22201E23201F202321201E1E1E20221F1E201F1E1E1E201F1E232021232322232120221E1F1F2023231E201F201F2121212022221E1F1F1E1F1E232022201E1E2222201F222023201E1F23211F211F1F1E211E211F221F20202222232221211E1E2320212123211F22201F232020231F221E232120201E231F1F20212320221E1E23211F2121221F2020221F201E201F20201F1E211F211F",
-  "22221E211E211F2120222221221F23231E23221F1F212121232020221E2222232323201E212322211F1F22201E211E2321211E211E221E1F202122232320202323201F211F1F232122231E1F1F221F22201F1E1F211E2220222320202323211F20211E1F211F2023201E21222121201E2121231F2023231E2220211F2023212021221E1F231F231E1F20201F221F212020231E23231F2122202023222221202220211E1E1E222023201F2122221F1F201E21212322202022211E211F231F211E222022221E1E1E201F211E1F1E211F1E23211E1E1F211F23212121201E222022231E221E23222222201E1F2223221F1E211E1F202321221E222120201F21211E",
-  "27262429292924262925282827242724292824252427282728262824252727282625282425262824272929282725252627272628272826292729282824242528252528292627282424242529262529252825282428252426292628292926262726252428282725252724252426262527292525272928252728272425282429252424262528272826252829252528252729242725262626272528292429252925262529292729292629252627272527282928262425252825272428242727282728272425242725282925272829282928282827262924272929262826262527292825252425242629272925272926242726272727252426252525262929292829",
-  "26282827272926262926262527272926242825292429292525262529282727262427262526242527252728282824292927252425272427282829252727282425242624282725272725292528242625272629252827282928272425252426272924252924272628252625252628252926272825282529242528272626292724292724252725262625242927272626262828292825282525272924252626282726292724272927252427272526282927252829272929242529272626272624242826252524262725282929242424272727272527252425262625242425272926272626242927252626262828262426252627282928252426272424272626242529"
- ]
 }

@@ -11,6 +11,7 @@ from skoolkit.simulator import Simulator
 from skoolkit.simutils import PC, SP, T, from_snapshot
 from skoolkit.snapshot import Snapshot
 
+from zx import read_symbols, to_main_loop
 from player_model import AIR, COMPLETE, DOWN, GAME_OVER, L, PLAYING, R, SLASH, SLASHING, UP, Level
 
 PORTS = {0xDFFE: ((R, 1), (L, 2)), 0x7FFE: ((SLASH, 1),), 0xFBFE: ((UP, 1),), 0xFDFE: ((DOWN, 1),)}
@@ -21,12 +22,12 @@ class Engine:
     keys = 0
 
     def __init__(self, symbols, snapshot):
-        self.sym = {n: int(v, 16) for n, _, v in (l.partition(": EQU ") for l in open(symbols)) if v}
+        self.sym = read_symbols(symbols)
         self.sim = from_snapshot(Simulator, Snapshot.get(snapshot))
         self.sim.set_tracer(self)
         self.r, self.mem = self.sim.registers, self.sim.memory
-        while self.r[PC] != self.sym["main_loop"]:
-            self.sim.run(self.r[PC])
+        to_main_loop(self.sim, self.sym)
+        self.mem[self.sym["sound_due"]] = 0
         self.slowest = 0
         self.checked, self.pairs = None, {}
 
@@ -58,11 +59,12 @@ class Engine:
     def state(self):
         b, mode = self.byte, self.byte("player_mode")
         doing = b("game_state")
-        out = {"x": self.word("player"), "y": b("player", 2), "facing": b("player", 3), "doing": doing, "camera": self.word("camera_x"),
+        out = {"sound": b("sound_due"), "x": self.word("player"), "y": b("player", 2), "facing": b("player", 3), "doing": doing, "camera": self.word("camera_x"),
                "health": b("health"), "armour": b("armour"), "power": b("weapon_power"), "safe": b("player_safe"), "lives": b("lives"),
                "score": sum(int(f"{b('score', i):02x}") * 100 ** i for i in range(3)) * 10}
         if doing == PLAYING:
             out |= {"mode": mode, "arc": b("arc_position") if mode == AIR else 0, "frame": b("player", 4)}
+        self.mem[self.sym["sound_due"]] = 0     # as the main loop does each step
         out["foes"] = []
         for i in range(self.sym["ENEMY_COUNT"]):
             e, s = 16 * i, SLOT * i
@@ -89,7 +91,7 @@ class Engine:
 
 
 def expected(level, s):
-    out = {n: getattr(s, n) for n in ("x", "y", "facing", "doing", "camera", "health", "armour", "power", "safe", "lives", "score")}
+    out = {n: getattr(s, n) for n in ("sound", "x", "y", "facing", "doing", "camera", "health", "armour", "power", "safe", "lives", "score")}
     if s.doing == PLAYING:
         out |= {"mode": s.mode, "arc": s.arc if s.mode == AIR else 0, "frame": level.player.animation(s.anim)[s.at][0]}
     out["foes"] = [f and (f.spawn, f.x, f.y, f.facing, level.spawns[f.spawn][0].animation("walk")[f.at][0], f.blink, f.health) for f in s.foes]

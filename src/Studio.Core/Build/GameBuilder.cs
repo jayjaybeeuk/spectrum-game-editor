@@ -39,6 +39,10 @@ public static class GameBuilder
         if (sprites.Bytes > EngineFormat.SpriteSpace)
             return Fail("The sprites do not fit in memory. Remove some frames or enemy sprites.");
 
+        var sound = SoundCompiler.Compile(project);
+        messages.AddRange(sound.Messages);
+        if (sound.Problem is { } silent) return Fail(silent);
+
         var tool = Toolchain.FindAssembler(assembler);
         if (tool is null)
             return Fail($"sjasmplus was not found. Install it, or set {Toolchain.AssemblerVariable} to its path.");
@@ -51,7 +55,10 @@ public static class GameBuilder
         File.WriteAllBytes(Path.Combine(folder, "map.bin"), level.Map);
         File.WriteAllText(Path.Combine(folder, "level.inc"), level.ChangesToAssembly());
         File.WriteAllText(Path.Combine(folder, "sprites.inc"), sprites.Assembly);
-        foreach (var name in new[] { "main.asm", "sprites.asm", "player.asm", "combat.asm", "game.asm" })
+        File.WriteAllText(Path.Combine(folder, "sound.inc"), sound.Assembly);
+        File.WriteAllBytes(Path.Combine(folder, "title.bin"), sound.Title);
+        File.WriteAllBytes(Path.Combine(folder, "level.bin"), sound.Level);
+        foreach (var name in new[] { "main.asm", "sprites.asm", "player.asm", "combat.asm", "game.asm", "sound.asm", "output.asm" })
             File.WriteAllText(Path.Combine(folder, name), ReadEngineSource(name));
 
         var (exitCode, output) = Toolchain.Run(tool, folder, "--nologo", "--msg=war", "--sym=game.sym", "main.asm");
