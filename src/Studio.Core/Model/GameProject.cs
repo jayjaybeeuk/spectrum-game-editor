@@ -1,0 +1,194 @@
+using System.Text.Json;
+
+namespace Studio.Core.Model;
+
+public sealed class GameProject
+{
+    public const int MaxTiles = 256;
+
+    public string Name { get; set; } = "Untitled";
+    public List<Tile> Tiles { get; } = [];
+    public TileMap Map { get; set; } = new(128);
+    public List<Sprite> Sprites { get; } = [];
+    public List<Block> Blocks { get; } = [];
+    public Cell Start { get; set; } = new(3, 10);
+    public List<EnemySpawn> Enemies { get; } = [];
+
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    };
+
+    // Pixels and map rows are stored as text so changes are readable in a git diff.
+    private sealed record TileFile(string Name, int Ink, int Paper, bool Bright, string Flags, string[] Pixels);
+    private sealed record FrameFile(string[] Pixels, int[]? Hurtbox, int[]? Hitbox);
+    private sealed record AnimationFile(string Name, string Steps);
+    private sealed record SpriteFile(string Name, string Role, int Width, int Height, bool Outline, int OffsetX, int OffsetY,
+        FrameFile[] Frames, AnimationFile[] Animations);
+    private sealed record BlockFile(string Name, int[] Tiles);
+    private sealed record EnemyFile(int Sprite, int Column, int Row, int Left, int Right);
+    // Version 1 had no sprites. Version 2 had no blocks, start or enemies.
+    private sealed record ProjectFile(int Version, string Name, TileFile[] Tiles, string[] Map, SpriteFile[]? Sprites,
+        BlockFile[]? Blocks, int[]? Start, EnemyFile[]? Enemies);
+
+    private const string PixelLetters = ".#o"; // clear, ink, paper
+
+    public void Save(string path) => File.WriteAllText(path, ToJson());
+
+    public static GameProject Load(string path) => FromJson(File.ReadAllText(path));
+
+    public string ToJson()
+    {
+        var tiles = Tiles.Select(t => new TileFile(
+            t.Name, t.Attribute.Ink, t.Attribute.Paper, t.Attribute.Bright, t.Flags.ToString(),
+            Enumerable.Range(0, Tile.Size)
+                .Select(y => string.Concat(Enumerable.Range(0, Tile.Size).Select(x => t[x, y] ? '#' : '.')))
+                .ToArray()));
+        var rows = Enumerable.Range(0, TileMap.Rows)
+            .Select(r => string.Concat(Enumerable.Range(0, Map.Columns).Select(c => Map[c, r].ToString("X2"))));
+        var sprites = Sprites.Select(s => new SpriteFile(
+            s.Name, s.Role.ToString(), s.Width, s.Height, s.Outline, s.OffsetX, s.OffsetY,
+            s.Frames.Select(f => new FrameFile(
+                Enumerable.Range(0, f.Height)
+                    .Select(y => string.Concat(Enumerable.Range(0, f.Width).Select(x => PixelLetters[(int)f[x, y]])))
+                    .ToArray(), ToArray(f.Hurtbox), ToArray(f.Hitbox))).ToArray(),
+            s.Animations.Select(a => new AnimationFile(
+                a.Name, string.Join(' ', a.Steps.Select(step => $"{step.Frame}x{step.Duration}")))).ToArray()));
+        return JsonSerializer.Serialize(new ProjectFile(3, Name, tiles.ToArray(), rows.ToArray(), sprites.ToArray(),
+            Blocks.Select(b => new BlockFile(b.Name, b.Tiles.Select(t => (int)t).ToArray())).ToArray(),
+            [Start.Column, Start.Row],
+            Enemies.Select(e => new EnemyFile(e.Sprite, e.At.Column, e.At.Row, e.Left, e.Right)).ToArray()), Json);
+    }
+
+    public static GameProject FromJson(string json)
+    {
+        var file = JsonSerializer.Deserialize<ProjectFile>(json, Json)
+            ?? throw new InvalidDataException("The project file is empty.");
+        if (file.Version is not (1 or 2 or 3)) throw new InvalidDataException($"Project version {file.Version} is not supported.");
+        if (file.Tiles is null || file.Tiles.Length is 0 or > MaxTiles)
+            throw new InvalidDataException($"A project needs between 1 and {MaxTiles} tiles.");
+        if (file.Map is null || file.Map.Length != TileMap.Rows || file.Map.Any(r => r.Length != file.Map[0].Length || r.Length % 2 != 0))
+            throw new InvalidDataException($"The map must have {TileMap.Rows} rows of equal length.");
+
+        var project = new GameProject { Name = file.Name ?? "Untitled", Map = new TileMap(file.Map[0].Length / 2) };
+        foreach (var t in file.Tiles)
+        {
+            if (t.Pixels is null || t.Pixels.Length != Tile.Size || t.Pixels.Any(p => p.Length != Tile.Size))
+                throw new InvalidDataException($"Tile '{t.Name}' is not 8x8.");
+            var tile = new Tile
+            {
+                Name = t.Name,
+                Attribute = new ZxAttribute(t.Ink, t.Paper, t.Bright),
+                Flags = Enum.Parse<TileFlags>(t.Flags),
+            };
+            for (var y = 0; y < Tile.Size; y++)
+                for (var x = 0; x < Tile.Size; x++)
+                    tile[x, y] = t.Pixels[y][x] == '#';
+            project.Tiles.Add(tile);
+        }
+        for (var r = 0; r < TileMap.Rows; r++)
+            for (var c = 0; c < project.Map.Columns; c++)
+            {
+                var id = Convert.ToByte(file.Map[r].Substring(c * 2, 2), 16);
+                if (id >= project.Tiles.Count) throw new InvalidDataException($"The map uses tile {id}, which does not exist.");
+                project.Map[c, r] = id;
+            }
+        foreach (var sprite in file.Sprites ?? []) project.Sprites.Add(ReadSprite(sprite));
+        ReadLevel(project, file);
+        return project;
+    }
+
+    private static void ReadLevel(GameProject project, ProjectFile file)
+    {
+        Cell InMap(int column, int row, string what) =>
+            column >= 0 && column < project.Map.Columns && row is >= 0 and < TileMap.Rows
+                ? new Cell(column, row) : throw new InvalidDataException($"{what} is outside the map.");
+
+        foreach (var b in file.Blocks ?? [])
+        {
+            if (b.Tiles is not { Length: Block.Size * Block.Size } || b.Tiles.Any(t => t < 0 || t >= project.Tiles.Count))
+                throw new InvalidDataException($"Block '{b.Name}' needs four tiles that exist.");
+            var block = new Block { Name = b.Name };
+            for (var i = 0; i < b.Tiles.Length; i++) block.Tiles[i] = (byte)b.Tiles[i];
+            project.Blocks.Add(block);
+        }
+        if (file.Start is not null)
+            project.Start = file.Start is [var column, var row]
+                ? InMap(column, row, "The player start") : throw new InvalidDataException("The player start needs a column and a row.");
+        foreach (var e in file.Enemies ?? [])
+        {
+            if (e.Sprite < 0 || e.Sprite >= project.Sprites.Count || project.Sprites[e.Sprite].Role != SpriteRole.Enemy)
+                throw new InvalidDataException($"An enemy uses sprite {e.Sprite}, which is not an enemy sprite.");
+            if (e.Left < 0 || e.Right < 0) throw new InvalidDataException("An enemy patrol cannot be negative.");
+            project.Enemies.Add(new EnemySpawn(e.Sprite, InMap(e.Column, e.Row, "An enemy"), e.Left, e.Right));
+        }
+    }
+
+    private static Sprite ReadSprite(SpriteFile file)
+    {
+        var sprite = new Sprite(file.Width, file.Height)
+        {
+            Name = file.Name, Role = Enum.Parse<SpriteRole>(file.Role), Outline = file.Outline,
+            OffsetX = file.OffsetX, OffsetY = file.OffsetY,
+        };
+        if (file.Frames is null || file.Frames.Length is 0 or > Sprite.MaxFrames)
+            throw new InvalidDataException($"Sprite '{file.Name}' needs between 1 and {Sprite.MaxFrames} frames.");
+        foreach (var f in file.Frames)
+        {
+            if (f.Pixels is null || f.Pixels.Length != file.Height || f.Pixels.Any(p => p.Length != file.Width))
+                throw new InvalidDataException($"Sprite '{file.Name}' has a frame that is not {file.Width}x{file.Height}.");
+            var frame = new SpriteFrame(file.Width, file.Height) { Hurtbox = ToBox(f.Hurtbox), Hitbox = ToBox(f.Hitbox) };
+            for (var y = 0; y < file.Height; y++)
+                for (var x = 0; x < file.Width; x++)
+                    frame[x, y] = (SpritePixel)Math.Max(0, PixelLetters.IndexOf(f.Pixels[y][x]));
+            sprite.Frames.Add(frame);
+        }
+        foreach (var a in file.Animations ?? [])
+        {
+            var animation = new SpriteAnimation { Name = a.Name };
+            foreach (var step in a.Steps.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var parts = step.Split('x');
+                if (parts.Length != 2 || !int.TryParse(parts[0], out var frame) || !int.TryParse(parts[1], out var duration)
+                    || frame < 0 || frame >= sprite.Frames.Count || duration is < 1 or > SpriteAnimation.MaxDuration)
+                    throw new InvalidDataException($"Sprite '{file.Name}' has a bad animation step '{step}'.");
+                animation.Steps.Add(new AnimationStep(frame, duration));
+            }
+            sprite.Animations.Add(animation);
+        }
+        return sprite;
+    }
+
+    private static int[]? ToArray(Box? box) => box is { } b ? [b.X, b.Y, b.Width, b.Height] : null;
+
+    private static Box? ToBox(int[]? values) => values switch
+    {
+        null => null,
+        [var x, var y, var width, var height] => new Box(x, y, width, height),
+        _ => throw new InvalidDataException("A box needs four numbers: x, y, width and height."),
+    };
+}
+
+public sealed class TileMap
+{
+    public const int Rows = EngineFormat.WindowRows;
+    private readonly byte[] _cells;
+
+    public TileMap(int columns)
+    {
+        if (columns is < EngineFormat.WindowColumns or > EngineFormat.MaxMapColumns)
+            throw new InvalidDataException(
+                $"A map must be {EngineFormat.WindowColumns} to {EngineFormat.MaxMapColumns} columns wide.");
+        Columns = columns;
+        _cells = new byte[columns * Rows];
+    }
+
+    public int Columns { get; }
+
+    public byte this[int column, int row]
+    {
+        get => _cells[row * Columns + column];
+        set => _cells[row * Columns + column] = value;
+    }
+}

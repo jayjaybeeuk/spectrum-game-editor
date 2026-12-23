@@ -1,0 +1,947 @@
+; ---------------------------------------------------------------------------
+; Sprites.
+;
+; A sprite is drawn as soon as the background row under its feet is finished, so
+; sprites keep ahead of the beam wherever they are. update_sprites writes a
+; "display list" and points the finished row at sprite_hook; the renderer then
+; reads the list with SP:
+;
+;   DW draw_N, screen, data : DB first lines, lines left     one per sprite
+;   DW resume_rows, next row                                 after each row
+
+E_X         EQU 0               ; world position, always even
+E_Y         EQU 2
+E_FACING    EQU 3               ; 0 = right, 1 = left
+E_FRAME     EQU 4
+E_KIND      EQU 5               ; 0 = hidden, 1 = cached, 2 = stored pre-shifted
+E_FRAMES    EQU 6
+E_ANIM      EQU 8
+E_POS       EQU 10
+E_TIMER     EQU 11
+E_MIN       EQU 12              ; patrol limits
+E_MAX       EQU 14
+E_SIZE      EQU 16
+ENTITIES    EQU ENEMY_COUNT + 2
+
+PLAYER_AT   EQU 88              ; where the player stays while the room scrolls
+
+; ---------------------------------------------------------------------------
+sprite_hook:
+    ld sp, (list_ptr)
+    pop ix
+    jp (ix)
+
+resume_rows:
+    pop iy
+    ld (list_ptr), sp
+    ld a, (pair_page)
+    ld c, a
+    ld a, (colours_due)
+    jp (iy)
+
+; Draws lines of (mask, pixels) pairs, alternately rightwards and leftwards.
+; B = lines before the next character row, C = lines after that.
+    MACRO DRAW width
+        pop hl
+        pop de
+        pop bc
+        ld (list_ptr), sp
+        ex de, hl
+        ld sp, hl
+        ex de, hl
+.right:
+        DUP width - 1
+            pop de
+            ld a, (hl)
+            and e
+            or d
+            ld (hl), a
+            inc l
+        EDUP
+        pop de
+        ld a, (hl)
+        and e
+        or d
+        ld (hl), a
+        inc h
+        dec b
+        jr z, .row_then_left
+.left:
+        DUP width - 1
+            pop de
+            ld a, (hl)
+            and e
+            or d
+            ld (hl), a
+            dec l
+        EDUP
+        pop de
+        ld a, (hl)
+        and e
+        or d
+        ld (hl), a
+        inc h
+        djnz .right
+        NEXT_ROW
+        jr c, .right
+        ld a, h
+        sub 8
+        ld h, a
+        jp .right
+.row_then_left:
+        NEXT_ROW
+        jr c, .left
+        ld a, h
+        sub 8
+        ld h, a
+        jp .left
+    ENDM
+
+; Set B and C for the next character row and move L down. Carry = next screen third.
+    MACRO NEXT_ROW
+        ld a, c
+        or a
+        jp z, sprite_hook
+        ld b, 8
+        sub b
+        jr nc, .full
+        ld b, c
+        xor a
+.full:
+        ld c, a
+        ld a, l
+        add a, 32
+        ld l, a
+    ENDM
+
+draw_1:
+    DRAW 1
+draw_2:
+    DRAW 2
+draw_3:
+    DRAW 3
+draw_4:
+    DRAW 4
+draw_routines:
+    DW draw_1, draw_2, draw_3, draw_4
+
+; ---------------------------------------------------------------------------
+WAKES_PER_STEP  EQU 4           ; 32 enemies take 8 steps, or 16 pixels
+
+; Put everything back where the level starts.
+start_level:
+    ld ix, player
+    ld hl, START_X
+    ld (player + E_X), hl
+    ld (ix + E_Y), START_Y
+    ld (ix + E_FACING), 0
+    ld hl, player_idle
+    call play_animation
+    xor a
+    ld (weapon + E_KIND), a
+    ld (player_mode), a
+    ld (level_done), a
+    ld (restart_due), a
+    dec a
+    ld (last_keys), a           ; a key still held does not act at once
+    call move_camera
+    IF ENEMY_COUNT
+        ld ix, enemies
+        ld b, ENEMY_COUNT
+        ld de, E_SIZE
+.sleep:
+        ld (ix + E_KIND), 0
+        add ix, de
+        djnz .sleep
+        ld hl, spawn_awake
+        ld b, SPAWN_COUNT
+.unmark:
+        ld (hl), 0
+        inc hl
+        djnz .unmark
+        ld a, 255               ; begin with the first
+        ld (next_spawn), a
+        ld b, SPAWN_COUNT
+.wake:
+        push bc
+        ld a, 1                 ; even if they are in view
+        call wake_next_enemy
+        pop bc
+        djnz .wake
+    ENDIF
+    jp build_display_list
+
+update_sprites:
+    ld hl, steps
+    inc (hl)
+    IF ENEMY_COUNT
+        ld ix, enemies
+        ld iy, slot_spawns
+        ld b, ENEMY_COUNT
+.enemy:
+        push bc
+        ld a, (ix + E_KIND)
+        or a
+        call nz, update_enemy
+        ld bc, E_SIZE
+        add ix, bc
+        inc iy
+        pop bc
+        djnz .enemy
+        DUP WAKES_PER_STEP
+            xor a
+            call wake_next_enemy
+        EDUP
+    ENDIF
+    call print_message
+    call update_player
+    ld a, (restart_due)
+    or a
+    jr z, .carry_on
+    ld a, (message_shown)
+    or a
+    jp z, start_level
+    xor a
+    ld (message_shown), a
+    call clear_message
+    jp start_level
+.carry_on:
+    ld a, (message_due)
+    or a
+    jp z, build_display_list
+    xor a
+    ld (message_due), a
+    inc a
+    ld (message_shown), a
+    call show_message
+    ; fall through
+
+; ---------------------------------------------------------------------------
+build_display_list:
+    ; Send the rows hooked last time straight on to the next row again.
+    ld hl, row_used
+    ld b, WIN_ROWS
+.unhook:
+    ld a, (hl)
+    or a
+    jr z, .not_hooked
+    ld (hl), 0
+    push hl
+    push bc
+    ld a, WIN_ROWS
+    sub b
+    call find_hook              ; DE = operand
+    ld hl, ROW_SIZE - NEXT
+    add hl, de                  ; the next row follows directly
+    ex de, hl
+    ld (hl), e
+    inc hl
+    ld (hl), d
+    pop bc
+    pop hl
+.not_hooked:
+    inc l
+    djnz .unhook
+
+    ld ix, enemies
+    ld iy, pending
+    ld b, ENTITIES
+.place:
+    push bc
+    call place_sprite
+    ld bc, E_SIZE
+    add ix, bc
+    ld bc, P_SIZE
+    add iy, bc
+    pop bc
+    djnz .place
+
+    ; Copy the sprites to the list in the order the rows finish.
+    ld de, display_list
+    ld (list_ptr), de
+    ld c, 0                     ; row
+.row:
+    ld b, high row_used
+    ld a, low row_used
+    add a, c
+    ld l, a
+    ld h, b
+    ld a, (hl)
+    or a
+    jr z, .next
+    ld hl, pending
+    ld b, ENTITIES
+.sprite:
+    ld a, (hl)
+    inc hl
+    cp c
+    jr nz, .skip
+    push bc
+    ld bc, P_SIZE - 1
+    ldir
+    pop bc
+    djnz .sprite
+    jr .hook
+.skip:
+    ld a, l
+    add a, P_SIZE - 1
+    ld l, a
+    jr nc, .same_page
+    inc h
+.same_page:
+    djnz .sprite
+.hook:
+    ; Hook this row and return to the one it would have gone to.
+    ex de, hl                   ; HL = list
+    ld a, c
+    call find_hook              ; DE = operand
+    ld (hl), low resume_rows
+    inc hl
+    ld (hl), high resume_rows
+    inc hl
+    ld a, (de)
+    ld (hl), a
+    ld a, low sprite_hook
+    ld (de), a
+    inc hl
+    inc de
+    ld a, (de)
+    ld (hl), a
+    ld a, high sprite_hook
+    ld (de), a
+    inc hl
+    ex de, hl
+.next:
+    inc c
+    ld a, c
+    cp WIN_ROWS
+    jr nz, .row
+    ret
+
+; A = row. Returns the address of its "next row" operand in DE. Keeps HL and BC.
+find_hook:
+    add a, a
+    add a, low row_hooks
+    ld e, a
+    ld d, high row_hooks
+    ld a, (de)
+    push af
+    inc e
+    ld a, (de)
+    ld d, a
+    pop af
+    ld e, a
+    ret
+
+    ALIGN 64                    ; the two tables below must not cross a page
+row_hooks:
+row = 0
+    DUP WIN_ROWS
+        DW row_code + row * ROW_SIZE + NEXT
+row = row + 1
+    EDUP
+row_used:
+    DS WIN_ROWS                 ; 1 when a sprite's feet are in the row
+    ASSERT high row_hooks == high ($ - 1)
+
+; ---------------------------------------------------------------------------
+; IX = entity, IY = pending record: row (0xFF = not drawn) then a display list entry.
+P_SIZE      EQU 9
+
+place_sprite:
+    ld (iy + 0), 0xFF
+    ld a, (ix + E_KIND)
+    or a
+    ret z
+    ; Screen position + 24, so 0 is the left edge of the black columns.
+    ld l, (ix + E_X)
+    ld h, (ix + E_X + 1)
+    ld de, 24
+    add hl, de
+    ld de, (camera_x)
+    or a
+    sbc hl, de
+    ld a, h
+    or a
+    ret nz
+    ld a, l
+    or a
+    ret z
+    cp 24 + WIN_COLS * 8
+    ret nc
+    ld c, a
+    and 6
+    ld b, a                     ; B = shift * 2
+    srl c
+    srl c
+    srl c                       ; C = screen column
+
+    ld l, (ix + E_FRAME)
+    ld h, 0
+    add hl, hl
+    ld a, (ix + E_FACING)
+    or l
+    ld l, a
+    add hl, hl
+    add hl, hl                  ; (frame * 2 + facing) * 4
+    ld a, (ix + E_KIND)
+    dec a
+    jr z, .cached
+
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    ld a, b
+    add a, a
+    add a, a
+    or l
+    ld l, a                     ; ((frame * 2 + facing) * 4 + shift) * 8
+    ld e, (ix + E_FRAMES)
+    ld d, (ix + E_FRAMES + 1)
+    add hl, de
+    ld a, (hl)
+    ld (iy + 5), a
+    inc hl
+    ld a, (hl)
+    ld (iy + 6), a
+    inc hl
+    ld b, (hl)                  ; width
+    inc hl
+    ld d, (hl)                  ; height
+    inc hl
+    ld a, (hl)
+    add a, c
+    ld c, a
+    inc hl
+    ld a, (hl)
+    jr .set
+
+.cached:
+    ld e, (ix + E_FRAMES)
+    ld d, (ix + E_FRAMES + 1)
+    add hl, de
+    ld e, (hl)
+    inc hl
+    ld d, (hl)
+    inc hl
+    push hl
+    push bc
+    call fill_cache             ; HL = shifted data
+    pop bc
+    ld (iy + 5), l
+    ld (iy + 6), h
+    pop hl
+    ld d, (hl)                  ; height
+    inc hl
+    ld a, b
+    or a
+    ld b, 3
+    jr z, .no_shift
+    inc b
+.no_shift:
+    ld a, (hl)
+
+; A = lines cropped from the top, B = width, C = column, D = height
+.set:
+    add a, (ix + E_Y)
+    ld e, a                     ; first line
+    add a, d
+    dec a
+    cp WIN_ROWS * 8
+    ret nc
+    rrca
+    rrca
+    rrca
+    and 31
+    ld (iy + 0), a
+    add a, low row_used
+    ld l, a
+    ld h, high row_used
+    ld (hl), 1
+    ld a, b
+    add a, a
+    ld hl, draw_routines - 2
+    add a, l
+    ld l, a
+    jr nc, .same_page
+    inc h
+.same_page:
+    ld a, (hl)
+    ld (iy + 1), a
+    inc hl
+    ld a, (hl)
+    ld (iy + 2), a
+    ld a, e
+    add a, a
+    add a, a
+    and 0xE0
+    or c
+    ld (iy + 3), a
+    ld a, e
+    rrca
+    rrca
+    rrca
+    and 0x18
+    ld b, a
+    ld a, e
+    and 7
+    ld c, a
+    or b
+    or SCREEN / 256
+    ld (iy + 4), a
+    ld a, 8
+    sub c                       ; lines left in this character row
+    cp d
+    jr c, .crosses
+    ld a, d
+.crosses:
+    ld (iy + 8), a              ; popped into B
+    ld b, a
+    ld a, d
+    sub b
+    ld (iy + 7), a              ; popped into C
+    ret
+
+; ---------------------------------------------------------------------------
+; DE = unshifted frame, (HL) = height, B = shift * 2, IX = entity.
+; Returns the frame shifted, reusing the last result when nothing has changed.
+CACHE_SIZE  EQU 3 + 2 + 24 * 4 * 2
+
+fill_cache:
+    ld a, (hl)
+    srl a
+    ld (.pairs + 2), a
+    ld hl, player_cache
+    IF HAS_WEAPON
+        ld a, (ix + E_FRAMES)
+        cp low weapon_frames
+        jr nz, .chosen
+        ld a, (ix + E_FRAMES + 1)
+        cp high weapon_frames
+        jr nz, .chosen
+        ld hl, weapon_cache
+.chosen:
+    ENDIF
+    ld a, (hl)
+    cp e
+    jr nz, .fill
+    inc hl
+    ld a, (hl)
+    dec hl
+    cp d
+    jr nz, .fill
+    inc hl
+    inc hl
+    ld a, (hl)
+    dec hl
+    dec hl
+    cp b
+    jr nz, .fill
+    ld de, 5
+    add hl, de
+    ret
+.fill:
+    ld (hl), e
+    inc hl
+    ld (hl), d
+    inc hl
+    ld (hl), b
+    inc hl
+    inc hl                      ; two spare bytes for the interrupt routine
+    inc hl
+    push hl
+    push ix
+    push iy
+    push hl
+    pop ix
+    ex de, hl
+.pairs:
+    ld iyl, 0
+    ld a, b
+    or a
+    jr z, shift_0
+    cp 4
+    jp c, shift_2
+    jp z, shift_4
+    jp shift_6
+
+    MACRO STORE_4 first, step
+        ld (ix + first), b
+        ld (ix + first + step), c
+        ld (ix + first + step * 2), d
+        ld (ix + first + step * 3), e
+    ENDM
+
+    MACRO SHIFT_LINE bits, first, step
+        IF bits == 6            ; same as two to the left, one byte along
+            ld c, (hl)
+            inc hl
+            ld d, (hl)
+            inc hl
+            ld e, (hl)
+            inc hl
+            ld b, 0xFF
+            DUP 2
+                scf
+                rl e
+                rl d
+                rl c
+                rl b
+            EDUP
+        ELSE
+            ld b, (hl)
+            inc hl
+            ld c, (hl)
+            inc hl
+            ld d, (hl)
+            inc hl
+            ld e, 0xFF
+            DUP bits
+                scf
+                rr b
+                rr c
+                rr d
+                rr e
+            EDUP
+        ENDIF
+        STORE_4 first, step
+        IF bits == 6
+            ld c, (hl)
+            inc hl
+            ld d, (hl)
+            inc hl
+            ld e, (hl)
+            inc hl
+            ld b, 0
+            DUP 2
+                sla e
+                rl d
+                rl c
+                rl b
+            EDUP
+        ELSE
+            ld b, (hl)
+            inc hl
+            ld c, (hl)
+            inc hl
+            ld d, (hl)
+            inc hl
+            ld e, 0
+            DUP bits
+                srl b
+                rr c
+                rr d
+                rr e
+            EDUP
+        ENDIF
+        STORE_4 first + 1, step
+    ENDM
+
+    MACRO SHIFT_FRAME bits
+.pair:
+        SHIFT_LINE bits, 0, 2
+        SHIFT_LINE bits, 14, -2
+        ld de, 16
+        add ix, de
+        dec iyl
+        jp nz, .pair
+        jp shift_done
+    ENDM
+
+shift_0:
+    DUP 3, index
+        ld a, (hl)
+        inc hl
+        ld (ix + index * 2), a
+    EDUP
+    DUP 3, index
+        ld a, (hl)
+        inc hl
+        ld (ix + index * 2 + 1), a
+    EDUP
+    DUP 3, index
+        ld a, (hl)
+        inc hl
+        ld (ix + 10 - index * 2), a
+    EDUP
+    DUP 3, index
+        ld a, (hl)
+        inc hl
+        ld (ix + 11 - index * 2), a
+    EDUP
+    ld de, 12
+    add ix, de
+    dec iyl
+    jr nz, shift_0
+shift_done:
+    pop iy
+    pop ix
+    pop hl
+    ret
+shift_2:
+    SHIFT_FRAME 2
+shift_4:
+    SHIFT_FRAME 4
+shift_6:
+    SHIFT_FRAME 6
+
+; ---------------------------------------------------------------------------
+; HL = animation. Carries on if it is already playing.
+play_animation:
+    ld a, l
+    cp (ix + E_ANIM)
+    jr nz, .new
+    ld a, h
+    cp (ix + E_ANIM + 1)
+    ret z
+.new:
+    ld (ix + E_ANIM), l
+    ld (ix + E_ANIM + 1), h
+restart_animation:
+    ld (ix + E_POS), 0
+show_step:
+    ld l, (ix + E_ANIM)
+    ld h, (ix + E_ANIM + 1)
+    ld e, (ix + E_POS)
+    ld d, 0
+    add hl, de
+    ld a, (hl)
+    cp 0xFF
+    ret z
+    ld (ix + E_FRAME), a
+    inc hl
+    ld a, (hl)
+    ld (ix + E_TIMER), a
+    ret
+
+; Moves the animation on one step. Returns Z when it has just wrapped round.
+animate:
+    dec (ix + E_TIMER)
+    ret nz
+    inc (ix + E_POS)
+    inc (ix + E_POS)
+    call show_step
+    cp 0xFF
+    ret nz
+    call restart_animation
+    xor a
+    ret
+
+; ---------------------------------------------------------------------------
+; Enemies. Only those near the window are awake, in one of ENEMY_COUNT slots.
+; They wake just out of sight, wherever the level places them, and go back to
+; sleep once both they and that place are out of range.
+    IF ENEMY_COUNT
+NEAR_LEFT       EQU 48
+NEAR_WIDTH      EQU NEAR_LEFT + WIN_COLS * 8 + 24
+
+; HL = x. Returns carry if it is near the window. Keeps HL and BC.
+near_window:
+    push hl
+    ld de, (camera_x)
+    or a
+    sbc hl, de
+    ld de, NEAR_LEFT
+    add hl, de
+    ld de, NEAR_WIDTH
+    or a
+    sbc hl, de
+    pop hl
+    ret
+
+; HL = enemy number. Returns its place in enemy_spawns. Keeps BC.
+spawn_address:
+    ld h, 0
+    add hl, hl
+    add hl, hl
+    ld d, h
+    ld e, l
+    add hl, hl
+    add hl, de                  ; 12 bytes each
+    ld de, enemy_spawns
+    add hl, de
+    ret
+
+; Look at one more enemy and wake it if it should be. A = 0 to leave it asleep if in view.
+wake_next_enemy:
+    ld (.even_in_view + 1), a
+    ld a, (next_spawn)
+    inc a
+    cp SPAWN_COUNT
+    jr c, .in_range
+    xor a
+.in_range:
+    ld (next_spawn), a
+    ld c, a
+    ld l, a
+    ld h, 0
+    ld de, spawn_awake
+    add hl, de
+    ld a, (hl)
+    or a
+    ret nz
+    push hl
+    ld l, c
+    call spawn_address
+    ld a, (hl)
+    inc hl
+    push hl
+    ld h, (hl)
+    ld l, a
+    call near_window
+    jr nc, .asleep
+.even_in_view:
+    ld a, 0
+    or a
+    jr nz, .find_slot
+    ld de, (camera_x)
+    or a
+    sbc hl, de
+    ld de, 24
+    add hl, de
+    ld a, h
+    or a
+    jr nz, .find_slot           ; off the left edge
+    ld a, l
+    dec a
+    cp 24 + WIN_COLS * 8 - 1
+    jr c, .asleep
+.find_slot:
+    ld ix, enemies
+    ld iy, slot_spawns
+    ld b, ENEMY_COUNT
+    ld de, E_SIZE
+.slot:
+    ld a, (ix + E_KIND)
+    or a
+    jr z, .wake
+    add ix, de
+    inc iy
+    djnz .slot
+.asleep:
+    pop hl
+    pop hl
+    ret
+.wake:
+    ld (iy + 0), c
+    pop hl
+    dec hl
+    push ix
+    pop de
+    ld bc, 4                    ; x, y, facing
+    ldir
+    inc de                      ; frame
+    inc de                      ; kind
+    ld bc, 4                    ; frames, animation
+    ldir
+    inc de
+    inc de
+    ld bc, 4                    ; limits
+    ldir
+    ld (ix + E_KIND), 2
+    call restart_animation
+    pop hl
+    ld (hl), 1
+    ret
+
+; IX = enemy, IY = the slot's enemy number
+update_enemy:
+    ld l, (ix + E_X)
+    ld h, (ix + E_X + 1)
+    call near_window
+    jr c, .awake
+    ld l, (iy + 0)
+    call spawn_address
+    ld a, (hl)
+    inc hl
+    ld h, (hl)
+    ld l, a
+    call near_window
+    jr c, .awake
+    ld (ix + E_KIND), 0
+    ld l, (iy + 0)
+    ld h, 0
+    ld de, spawn_awake
+    add hl, de
+    ld (hl), 0
+    ret
+.awake:
+    call animate
+    ld a, (steps)
+    rra
+    ret c                       ; half the player's speed
+    ld l, (ix + E_X)
+    ld h, (ix + E_X + 1)
+    ld a, (ix + E_FACING)
+    or a
+    jr nz, .left
+    ld e, (ix + E_MAX)
+    ld d, (ix + E_MAX + 1)
+    sbc hl, de
+    jr z, .turn
+    add hl, de
+    inc hl
+    inc hl
+    jr .move
+.left:
+    ld e, (ix + E_MIN)
+    ld d, (ix + E_MIN + 1)
+    or a
+    sbc hl, de
+    jr z, .turn
+    add hl, de
+    dec hl
+    dec hl
+.move:
+    ld (ix + E_X), l
+    ld (ix + E_X + 1), h
+    ret
+.turn:
+    ld a, (ix + E_MIN)          ; one with nowhere to go stands still
+    cp (ix + E_MAX)
+    jr nz, .can_turn
+    ld a, (ix + E_MIN + 1)
+    cp (ix + E_MAX + 1)
+    ret z
+.can_turn:
+    ld a, (ix + E_FACING)
+    xor 1
+    ld (ix + E_FACING), a
+    ret
+
+next_spawn:     DB 0
+slot_spawns:    DS ENEMY_COUNT
+spawn_awake:    DS SPAWN_COUNT
+    ENDIF
+
+    INCLUDE "player.asm"
+
+; ---------------------------------------------------------------------------
+list_ptr:   DW display_list
+steps:      DB 0
+message_shown: DB 0
+
+enemies:    DS ENEMY_COUNT * E_SIZE
+player:     DW 0
+            DB 0, 0, 0, 1
+            DW player_frames, 0
+            DB 0, 1
+            DS 4
+weapon:     DW 0
+            DB 0, 0, 0, 0
+    IF HAS_WEAPON
+            DW weapon_frames, weapon_slash
+    ELSE
+            DW 0, 0
+    ENDIF
+            DB 0, 1
+            DS 4
+
+pending:    DS ENTITIES * P_SIZE
+            DS 2                ; spare bytes for the interrupt routine
+display_list:
+            DS ENTITIES * (P_SIZE - 1 + 4)
+player_cache:
+            DS CACHE_SIZE
+weapon_cache:
+            DS CACHE_SIZE

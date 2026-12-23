@@ -1,0 +1,116 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:Studio.App" x:Class="Studio.App.MainWindow"
+        Width="1280" Height="820" MinWidth="1080" MinHeight="620" Title="Spectrum Studio">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Background="#222" Padding="8">
+      <StackPanel Orientation="Horizontal" Spacing="6">
+        <Button x:Name="NewButton" Content="New" />
+        <Button x:Name="OpenButton" Content="Open…" HotKey="Ctrl+O" />
+        <Button x:Name="SaveButton" Content="Save" HotKey="Ctrl+S" />
+        <Button x:Name="SaveAsButton" Content="Save as…" />
+        <Border Width="12" />
+        <Button x:Name="UndoButton" Content="Undo" HotKey="Ctrl+Z" />
+        <Button x:Name="RedoButton" Content="Redo" HotKey="Ctrl+Y" />
+        <Border Width="12" />
+        <Button x:Name="BuildButton" Content="Build" />
+        <Button x:Name="RunButton" Content="Build and run" Classes="accent" HotKey="F5" />
+        <Button x:Name="EmulatorButton" Content="Choose emulator…" />
+      </StackPanel>
+    </Border>
+
+    <Border DockPanel.Dock="Bottom" Background="#222" Padding="12,8">
+      <StackPanel Spacing="6">
+        <Grid ColumnDefinitions="Auto,160,Auto,*,Auto,Auto" ColumnSpacing="12">
+          <TextBlock x:Name="PairText" VerticalAlignment="Center" />
+          <ProgressBar x:Name="PairMeter" Grid.Column="1" VerticalAlignment="Center" MinWidth="0" />
+          <TextBlock x:Name="ClashText" Grid.Column="2" VerticalAlignment="Center" />
+          <TextBlock x:Name="SpriteText" Grid.Column="4" VerticalAlignment="Center" />
+          <TextBlock x:Name="HoverText" Grid.Column="5" VerticalAlignment="Center" Opacity="0.7" />
+        </Grid>
+        <TextBox x:Name="Log" Height="96" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                 FontFamily="Menlo,Consolas,monospace" FontSize="12" />
+      </StackPanel>
+    </Border>
+
+    <TabControl x:Name="Tabs" Padding="0">
+      <TabItem Header="Level" FontSize="16">
+        <DockPanel>
+          <Border DockPanel.Dock="Left" Width="296" Background="#1b1b1b">
+            <ScrollViewer>
+              <StackPanel Margin="16,12" Spacing="10">
+                <TextBox x:Name="TileName" MaxLength="40" />
+                <app:TileCanvas x:Name="TileEditor" HorizontalAlignment="Left" />
+                <TextBlock Text="Left button draws ink, right button draws paper" Opacity="0.6" FontSize="11" />
+                <TextBlock Text="Ink" />
+                <StackPanel x:Name="InkSwatches" Orientation="Horizontal" Spacing="4" />
+                <TextBlock Text="Paper" />
+                <StackPanel x:Name="PaperSwatches" Orientation="Horizontal" Spacing="4" />
+                <CheckBox x:Name="BrightBox" Content="Bright" />
+                <TextBlock Text="Behaviour" />
+                <WrapPanel x:Name="FlagBoxes" />
+                <TextBlock Text="Tiles" />
+                <app:TilePalette x:Name="Palette" HorizontalAlignment="Left" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Button x:Name="AddTileButton" Content="Add tile" />
+                  <Button x:Name="CopyTileButton" Content="Duplicate" />
+                </StackPanel>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+
+          <DockPanel Margin="16,12">
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="0,0,0,10">
+              <TextBlock Text="Title" VerticalAlignment="Center" />
+              <TextBox x:Name="ProjectName" Width="230" />
+              <TextBlock Text="Width in tiles" VerticalAlignment="Center" />
+              <NumericUpDown x:Name="MapWidth" Width="140" Increment="1" FormatString="0" />
+              <CheckBox x:Name="GridBox" Content="Grid" IsChecked="True" />
+              <CheckBox x:Name="BehaviourBox" Content="Show behaviour" />
+            </StackPanel>
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="0,0,0,10" Height="34">
+              <RadioButton x:Name="TilesTool" Content="Tiles" GroupName="MapTool" IsChecked="True" />
+              <RadioButton x:Name="BlocksTool" Content="Blocks" GroupName="MapTool" />
+              <RadioButton x:Name="EnemiesTool" Content="Enemies" GroupName="MapTool" />
+              <RadioButton x:Name="StartTool" Content="Player start" GroupName="MapTool" />
+              <StackPanel x:Name="EnemyPanel" Orientation="Horizontal" Spacing="8" IsVisible="False">
+                <TextBlock Text="Place" VerticalAlignment="Center" />
+                <ComboBox x:Name="EnemyKind" Width="130" />
+                <TextBlock Text="Patrol left" VerticalAlignment="Center" />
+                <NumericUpDown x:Name="PatrolLeft" Minimum="0" Maximum="255" FormatString="0" Width="110" />
+                <TextBlock Text="right" VerticalAlignment="Center" />
+                <NumericUpDown x:Name="PatrolRight" Minimum="0" Maximum="255" FormatString="0" Width="110" />
+              </StackPanel>
+            </StackPanel>
+            <TextBlock x:Name="ToolHint" DockPanel.Dock="Top" Margin="0,0,0,8" Opacity="0.7" FontSize="12" TextWrapping="Wrap" />
+            <Grid DockPanel.Dock="Bottom" ColumnDefinitions="Auto,*" ColumnSpacing="24" Margin="0,10,0,0">
+              <StackPanel Spacing="6">
+                <TextBlock Text="Blocks (16x16)" />
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                  <app:BlockCanvas x:Name="BlockEditor" VerticalAlignment="Top" />
+                  <StackPanel Spacing="6">
+                    <app:BlockPalette x:Name="Blocks" HorizontalAlignment="Left" />
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <TextBox x:Name="BlockName" Width="160" MaxLength="40" />
+                      <Button x:Name="AddBlockButton" Content="Add block" />
+                      <Button x:Name="DeleteBlockButton" Content="Delete" />
+                    </StackPanel>
+                  </StackPanel>
+                </StackPanel>
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="6">
+                <TextBlock Text="Level checks" />
+                <TextBlock x:Name="ProblemText" TextWrapping="Wrap" FontSize="12" />
+              </StackPanel>
+            </Grid>
+            <ScrollViewer HorizontalScrollBarVisibility="Visible" VerticalScrollBarVisibility="Auto">
+              <app:MapCanvas x:Name="Map" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,0,0,18" />
+            </ScrollViewer>
+          </DockPanel>
+        </DockPanel>
+      </TabItem>
+      <TabItem Header="Sprites" FontSize="16">
+        <app:SpriteView x:Name="Sprites" />
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</Window>

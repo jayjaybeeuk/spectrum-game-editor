@@ -1,0 +1,336 @@
+"""Runs a built game in a contention-accurate simulator and checks what the TV would show.
+
+usage: verify_scroll.py PROJECT.json GAME.sym SNAPSHOT [--steps N] [--gif OUT.gif]
+
+Each game step must appear, complete, on exactly the two frames it is due. The expected picture
+is drawn here directly from the project file, not from the compiled tile pairs or sprite data.
+Needs SkoolKit (GPL, test-time only).
+"""
+import argparse
+import json
+import sys
+
+from skoolkit.cmiosimulator import CMIOSimulator
+from skoolkit.pagingtracer import Memory
+from skoolkit.simutils import FRAME_DURATIONS, PC, T, IFF, HALT, from_snapshot
+from skoolkit.snapshot import Snapshot
+
+COLS, ROWS, LEFT = 26, 14, 3
+LINE_T = {0: 224, 1: 228}
+FIRST_PIXEL_T = {0: 14336, 1: 14362}
+
+
+class Beam:
+    """Applies screen writes in time order against the moment the ULA reads each byte."""
+
+    def __init__(self, is128):
+        self.line_t, self.first = LINE_T[is128], FIRST_PIXEL_T[is128]
+        self.frame_t = FRAME_DURATIONS[is128]
+        self.writes = []
+
+    def fetch(self, y, col):
+        return self.first + y * self.line_t + col // 2 * 8 + col % 2 * 2
+
+    def show(self, before, writes):
+        """Return (pixels, attrs) as displayed: attrs are per line because the ULA rereads them."""
+        pixels = [[before[pixel_addr(y) - 0x4000 + c] for c in range(32)] for y in range(192)]
+        attrs = [[before[0x1800 + y // 8 * 32 + c] for c in range(32)] for y in range(192)]
+        for t, a, v in writes:
+            c = a & 31
+            if a < 0x5800:
+                y = ((a >> 5) & 0xC0) | ((a >> 2) & 0x38) | ((a >> 8) & 7)
+                if t < self.fetch(y, c):
+                    pixels[y][c] = v
+            elif a < 0x5B00:
+                top = (a - 0x5800) // 32 * 8
+                for y in range(top, top + 8):
+                    if t < self.fetch(y, c) + 1:
+                        attrs[y][c] = v
+        return pixels, attrs
+
+
+def pixel_addr(y):
+    return 0x4000 | (y & 0xC0) << 5 | (y & 7) << 8 | (y & 0x38) << 2
+
+
+def colour(value, bright):
+    level = 255 if bright else 215
+    return (level * (value >> 1 & 1), level * (value >> 2 & 1), level * (value & 1))
+
+
+class Room:
+    def __init__(self, path):
+        data = json.load(open(path))
+        self.tiles = []
+        for t in data["tiles"]:
+            bits = [[p == "#" for p in row] for row in t["pixels"]]
+            ink, paper = colour(t["ink"], t["bright"]), colour(t["paper"], t["bright"])
+            self.tiles.append((bits, ink, paper, not any(map(any, bits))))
+        self.map = [[int(r[i:i + 2], 16) for i in range(0, len(r), 2)] for r in data["map"]]
+        self.sprites = [Sprite(s) for s in data.get("sprites") or []]
+        by_role = lambda role: [Sprite(s) for s in data.get("sprites") or [] if s["role"] == role]
+        self.player, self.weapon = by_role("Player"), by_role("Weapon")
+        self.cache = {}
+
+    def sprite(self, index, enemy_count, which):
+        if index < enemy_count:
+            return self.sprites[which]
+        return (self.player if index == enemy_count else self.weapon)[0]
+
+    def picture(self, state):
+        if state in self.cache:
+            return self.cache[state]
+        x, entities = state
+        bits = [[self.tiles[self.map[y // 8][p // 8]][0][y % 8][p % 8] for p in range(x, x + COLS * 8)]
+                for y in range(ROWS * 8)]
+        enemy_count = len(entities) - 2
+        drawn = []
+        for i, (ex, ey, facing, frame, kind, which) in enumerate(entities):
+            if kind:
+                sprite = self.sprite(i, enemy_count, which)
+                drawn.append((sprite.feet_row(frame, ey, 2 if i >= enemy_count else 1), i, sprite, ex - x, ey, facing, frame))
+        for _, _, sprite, sx, sy, facing, frame in sorted(drawn, key=lambda d: d[:2]):
+            for y, row in enumerate(sprite.frames[frame]):
+                for px, p in enumerate(reversed(row) if facing else row):
+                    if p != "." and 0 <= sx + px < COLS * 8:
+                        bits[sy + y][sx + px] = p == "#"
+        rows = []
+        for y in range(ROWS * 8):
+            out = []
+            for c in range(COLS):
+                left = self.tiles[self.map[y // 8][x // 8 + c]]
+                right = self.tiles[self.map[y // 8][min(x // 8 + c + 1, len(self.map[0]) - 1)]]
+                _, ink, paper, _ = right if left[3] else left
+                out += [ink if b else paper for b in bits[y][c * 8:c * 8 + 8]]
+            rows.append(out)
+        self.cache[state] = rows
+        return rows
+
+
+class Sprite:
+    def __init__(self, data):
+        self.frames = [self.solid(f["pixels"], data["outline"]) for f in data["frames"]]
+
+    @staticmethod
+    def solid(rows, outline):
+        """Mark clear pixels that touch ink as paper when the sprite has an outline."""
+        h, w = len(rows), len(rows[0])
+        near = lambda x, y: any(rows[j][i] == "#" for j in range(max(0, y - 1), min(h, y + 2))
+                                for i in range(max(0, x - 1), min(w, x + 2)))
+        return ["".join("o" if p == "." and outline and near(x, y) else p for x, p in enumerate(row))
+                for y, row in enumerate(rows)]
+
+    def feet_row(self, frame, y, step):
+        used = [i for i, row in enumerate(self.frames[frame]) if row.strip(".")]
+        bottom = (used[-1] // step + 1) * step - 1 if used else step - 1
+        return (y + bottom) // 8
+
+
+def read_route(source):
+    """Keys held on each step, as a list of strings."""
+    if "*" in source:
+        return [keys for part in source.split() for keys, n in [part.split("*")] for _ in range(int(n))]
+    return ["".join(k for bit, k in enumerate("POSQA") if int(v) >> bit & 1) for v in open(source).read().split()]
+
+
+def displayed(pixels, attrs):
+    rows = []
+    for y in range(ROWS * 8):
+        row = []
+        for c in range(LEFT, LEFT + COLS):
+            a, b = attrs[y][c], pixels[y][c]
+            ink, paper = colour(a & 7, a & 64), colour(a >> 3 & 7, a & 64)
+            row += [ink if b & (0x80 >> i) else paper for i in range(8)]
+        rows.append(row)
+    return rows
+
+
+class Tracer:
+    keys = ""
+
+    def read_port(self, registers, port):
+        held = {0xDFFE: ("P" in self.keys) + 2 * ("O" in self.keys), 0x7FFE: "S" in self.keys,
+                0xFBFE: "Q" in self.keys, 0xFDFE: "A" in self.keys}.get(port, 0)
+        return 0xBF & ~int(held)
+
+    def write_port(self, registers, port, value, offset=0):
+        pass
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("project"), p.add_argument("symbols"), p.add_argument("snapshot")
+    p.add_argument("--steps", type=int, default=24)
+    p.add_argument("--x", type=int, help="start with the camera here")
+    p.add_argument("--key", default="", help="hold these keys: O, P, Q, A, S for space")
+    p.add_argument("--route", help="a file of keys for each step, from verify_player.py, or QP*3 S*2 and so on")
+    p.add_argument("--player", type=int, help="start with the player here")
+    p.add_argument("--floor", action="store_true", help="put every sprite as low as it can stand, the slowest case")
+    p.add_argument("--enemy-y", type=int, help="put the enemies at this height, each one line lower than the last")
+    p.add_argument("--reserve", type=int, default=0, help="fail unless this many T-states are left for sprites")
+    p.add_argument("--gif")
+    a = p.parse_args()
+    room = Room(a.project)
+    sym = {}
+    for line in open(a.symbols):
+        name, _, value = line.partition(": EQU ")
+        if value:
+            sym[name] = int(value, 16)
+
+    snap = Snapshot.get(a.snapshot)
+    sim = from_snapshot(CMIOSimulator, snap)
+    is128 = int(isinstance(sim.memory, Memory))
+    frame_t = FRAME_DURATIONS[is128]
+    beam = Beam(is128)
+    r, mem = sim.registers, sim.memory
+    tracer = Tracer()
+    sim.set_tracer(tracer)
+    log = beam.writes
+    slack = []                          # time from each write to the beam showing that line
+
+    # Log every write to the screen with its time.
+    if is128:
+        class Logged(Memory):
+            def __setitem__(self, i, v):
+                if 0x4000 <= i < 0x5B00:
+                    log.append((r[T] + 11, i, v))
+                Memory.__setitem__(self, i, v)
+        mem.__class__ = Logged
+        screen = lambda: list(mem.banks[5][:0x1B00])
+    else:
+        screen = lambda: list(mem[0x4000:0x5B00])
+        opcodes = sim.opcodes
+        class LoggedList(list):
+            def __setitem__(self, i, v):
+                if type(i) is int and 0x4000 <= i < 0x5B00:
+                    log.append((r[T] + 11, i, v))
+                list.__setitem__(self, i, v)
+        sim = CMIOSimulator(LoggedList(mem), None, None, {"frame_duration": frame_t, "int_active": 32})
+        sim.registers[:] = r[:]
+        r, mem = sim.registers, sim.memory
+        sim.set_tracer(tracer)
+
+    # Run the set-up code up to the main loop.
+    while r[PC] != sym["main_loop"]:
+        sim.run(r[PC])
+        if r[T] > 5_000_000:
+            sys.exit("  FAIL the engine never reached its main loop")
+    def poke(address, value):
+        mem[address], mem[address + 1] = value & 255, value >> 8
+
+    sprites = sym.get("HAS_PLAYER")
+    count = sym["ENEMY_COUNT"] + 2 if sprites else 0
+    if a.x is not None:
+        poke(sym["camera_x"], a.x)
+    if a.player is not None:
+        poke(sym["player"], a.player)
+        poke(sym["camera_x"], max(0, min(a.player - 88, sym["MAX_CAMERA_X"])))
+        base = mem[sym["camera_x"]] + 256 * mem[sym["camera_x"] + 1]
+        for i in range(count - 2):
+            e = sym["enemies"] + 16 * i
+            poke(e, base + 60 + 50 * i), poke(e + 12, base + 2), poke(e + 14, base + 180)
+    if a.floor:
+        for i in range(count - 1):      # the player needs a row to stand on
+            mem[sym["enemies"] + 16 * i + 2] = ROWS * 8 - (32 if i == count - 2 else 24)
+    if a.enemy_y is not None:
+        for i in range(count - 2):
+            mem[sym["enemies"] + 16 * i + 2] = min(a.enemy_y + i, ROWS * 8 - 24)
+    route = read_route(a.route) if a.route else None
+    tracer.keys = route[0] if route else a.key
+    step = 0
+    kinds = {sym[f"enemy{i}_frames"]: i for i in range(len(room.sprites)) if f"enemy{i}_frames" in sym}
+
+    def state():
+        out = []
+        for i in range(count):
+            e = [mem[sym["enemies"] + 16 * i + n] for n in range(6)]
+            which = mem[sym["enemies"] + 16 * i + 6] + 256 * mem[sym["enemies"] + 16 * i + 7]
+            out.append((e[0] + 256 * e[1], *e[2:], kinds.get(which)))
+        return mem[sym["camera_x"]] + 256 * mem[sym["camera_x"] + 1], tuple(out)
+
+    log.clear()
+    before = screen()
+    frame = r[T] // frame_t
+    shown, stats, due, due_first = [], [], {}, set()
+    first_frame = frame
+    accept = sim.accept_interrupt
+    render_start = busy = 0
+    while len(shown) < a.steps * 2 + 2:
+        pc = r[PC]
+        if pc == sym["render"]:
+            render_start = r[T]
+            due_first.add(render_start // frame_t + 1 - first_frame)
+            due[render_start // frame_t + 1 - first_frame] = due[render_start // frame_t + 2 - first_frame] = state()
+        elif pc == sym["render_end"]:
+            render_stop = r[T]
+        elif pc == sym["main_loop"] and render_start:
+            busy = max(busy, r[T] - render_stop)
+            stats.append((render_start % frame_t, render_stop - render_start,
+                          frame_t * 2 - (r[T] - render_start // frame_t * frame_t)))
+            render_start = 0
+            step += 1
+            if route:
+                tracer.keys = route[min(step, len(route) - 1)]
+        sim.run(pc)
+        if r[IFF] and r[T] % frame_t < 32:
+            accept(r, mem, pc)
+        if r[T] // frame_t != frame:
+            start = frame * frame_t
+            writes = [(t - start, ad, v) for t, ad, v in log]
+            if len(shown) >= 4:
+                for t, ad, _ in writes:
+                    y = (ad - 0x5800) // 32 * 8 if ad >= 0x5800 else (ad >> 5 & 0xC0) | (ad >> 2 & 0x38) | (ad >> 8 & 7)
+                    # Drawing for this showing ends in the frame it is shown in.
+                    if y < ROWS * 8 and LEFT <= ad & 31 < LEFT + COLS and len(shown) in due and len(shown) - 1 not in due_first:
+                        slack.append(beam.fetch(y, ad & 31) - t)
+            shown.append(beam.show(before, [w for w in writes if w[0] < frame_t]))
+            log[:] = [w for w in log if w[0] >= start + frame_t]
+            before = screen()
+            frame = r[T] // frame_t
+
+    failures, seen = [], []
+    for n, (pixels, attrs) in enumerate(shown):
+        if n < 4:                       # start-up, and positions set by this script
+            continue
+        if n not in due:
+            failures.append(f"frame {n}: no game step was due, so the engine ran late")
+            continue
+        got, want = displayed(pixels, attrs), room.picture(due[n])
+        seen.append(due[n][0])
+        if got != want:
+            bad = [y for y in range(ROWS * 8) if got[y] != want[y]]
+            failures.append(f"frame {n}: lines {bad[0]}-{bad[-1]} are wrong, camera {due[n][0]}")
+        for y in range(ROWS * 8):
+            for c in (*range(LEFT), *range(LEFT + COLS, 32)):
+                if attrs[y][c]:
+                    failures.append(f"frame {n}: colour outside the window at line {y}, column {c}")
+
+    least = min(slack)
+    print(f"{'128K' if is128 else '48K'}: {len(seen)} frames shown, cameras {seen[0]}..{seen[-1]}")
+    print(f"  render starts at T={stats[0][0]}, takes {min(s[1] for s in stats)}-{max(s[1] for s in stats)} T")
+    print(f"  left before the beam returns: {least} T, at the tightest line")
+    print(f"  left for game logic after drawing: {min(s[2] for s in stats)} T, of which {busy} T used")
+    if least < a.reserve:
+        failures.append(f"less than {a.reserve} T left before the beam returns")
+    for f in failures[:8]:
+        print("  FAIL", f)
+    if a.gif:
+        save_gif(shown[4:], a.gif)
+    print("  PASS" if not failures else f"  {len(failures)} failures")
+    return bool(failures)
+
+
+def save_gif(shown, path):
+    from PIL import Image
+    images = []
+    for pixels, attrs in shown[::2]:
+        image = Image.new("RGB", (256, 192))
+        image.putdata([
+            colour(at & 7, at & 64) if pixels[y][c] & (0x80 >> i) else colour(at >> 3 & 7, at & 64)
+            for y in range(192) for c in range(32) for at in (attrs[y][c],) for i in range(8)])
+        images.append(image.resize((512, 384), Image.NEAREST))
+    images[0].save(path, save_all=True, append_images=images[1:], duration=40, loop=0)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

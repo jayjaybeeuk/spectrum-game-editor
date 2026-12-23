@@ -1,0 +1,286 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Threading;
+using Studio.App;
+using Studio.Core.Model;
+
+namespace Studio.Tests;
+
+/// <summary>Drives the real window with simulated mouse input.</summary>
+public class EditorTests
+{
+    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App.App>()
+        .UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
+
+    private static readonly HeadlessUnitTestSession Ui = HeadlessUnitTestSession.StartNew(typeof(EditorTests));
+
+    private static Task OnWindow(Func<MainWindow, Task> test, string? path = null) => Ui.Dispatch(async () =>
+    {
+        var window = new MainWindow(path);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        await test(window);
+        return 0;
+    }, CancellationToken.None);
+
+    private static Point At(MainWindow window, string name, double x, double y) =>
+        window.FindControl<Control>(name)!.TranslatePoint(new Point(x, y), window)!.Value;
+
+    [Fact]
+    public Task Painting_the_map_is_one_undo_step() => OnWindow(window =>
+    {
+        var before = window.Session.Project.ToJson();
+        window.Session.Select(1);
+        window.MouseDown(At(window, "Map", 12, 60), MouseButton.Left);
+        window.MouseMove(At(window, "Map", 36, 60));
+        window.MouseMove(At(window, "Map", 60, 60));
+        window.MouseUp(At(window, "Map", 60, 60), MouseButton.Left);
+        for (var c = 0; c < 3; c++) Assert.Equal(1, window.Session.Project.Map[c, 2]);
+        Assert.True(window.Session.IsDirty);
+        window.Session.Undo();
+        Assert.Equal(before, window.Session.Project.ToJson());
+        Assert.False(window.Session.IsDirty);
+        window.Session.Redo();
+        Assert.Equal(1, window.Session.Project.Map[1, 2]);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Tile_editor_draws_ink_and_paper() => OnWindow(window =>
+    {
+        window.MouseDown(At(window, "TileEditor", 16, 16), MouseButton.Left);
+        window.MouseUp(At(window, "TileEditor", 16, 16), MouseButton.Left);
+        Assert.True(window.Session.Tile[0, 0]);
+        window.MouseDown(At(window, "TileEditor", 16, 16), MouseButton.Right);
+        window.MouseUp(At(window, "TileEditor", 16, 16), MouseButton.Right);
+        Assert.False(window.Session.Tile[0, 0]);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Clashes_are_reported_while_painting() => OnWindow(window =>
+    {
+        window.Session.Select(2); // red brick beside a cyan pillar at column 6
+        window.MouseDown(At(window, "Map", 5 * 24 + 12, 7 * 24 + 12), MouseButton.Left);
+        window.MouseUp(At(window, "Map", 5 * 24 + 12, 7 * 24 + 12), MouseButton.Left);
+        Assert.Contains("1 colour clash", window.FindControl<TextBlock>("ClashText")!.Text);
+        Screenshot(window, "editor-clash.png");
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Build_button_makes_a_tape_beside_the_project()
+    {
+        var folder = Directory.CreateTempSubdirectory("studio").FullName;
+        var path = Path.Combine(folder, "game.json");
+        DemoProject.Create().Save(path);
+        return OnWindow(async window =>
+        {
+            var result = await window.Build();
+            Assert.True(result!.Success, string.Join('\n', result.Messages));
+            Assert.True(File.Exists(Path.Combine(folder, "build", "game.tap")));
+            Screenshot(window, "editor.png");
+        }, path);
+    }
+
+    /// <summary>Drags across map cells, scrolling the map so they are in view.</summary>
+    private static void OnMap(MainWindow window, int fromColumn, int fromRow, int toColumn, int toRow, MouseButton button = MouseButton.Left)
+    {
+        var map = window.FindControl<MapCanvas>("Map")!;
+        var scroll = (ScrollViewer)map.Parent!;
+        scroll.Offset = new Vector(Math.Max(0, (Math.Min(fromColumn, toColumn) - 2) * 24), 0);
+        Dispatcher.UIThread.RunJobs();
+        Point Middle(int c, int r) => map.TranslatePoint(new Point(c * 24 + 12, r * 24 + 12), window)!.Value;
+        window.MouseDown(Middle(fromColumn, fromRow), button);
+        for (var (c, r) = (fromColumn, fromRow); (c, r) != (toColumn, toRow);)
+        {
+            c += Math.Sign(toColumn - c);
+            r += Math.Sign(toRow - r);
+            window.MouseMove(Middle(c, r));
+        }
+        window.MouseUp(Middle(toColumn, toRow), button);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static void Choose(MainWindow window, string radio)
+    {
+        window.FindControl<RadioButton>(radio)!.IsChecked = true;
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static int TileNamed(MainWindow window, string name) => window.Session.Project.Tiles.FindIndex(t => t.Name == name);
+    private static int BlockNamed(MainWindow window, string name) => window.Session.Project.Blocks.FindIndex(b => b.Name == name);
+
+    /// <summary>
+    /// Builds a level from an empty map with the mouse alone. tools/verify.sh sets STUDIO_LEVEL, then finds a
+    /// route through the saved level and plays it on the simulated Spectrum.
+    /// </summary>
+    [Fact]
+    public Task A_whole_level_can_be_made_with_the_mouse() => OnWindow(window =>
+    {
+        window.Use(new EditorSession(DemoProject.CreateEmpty()));
+        var session = window.Session;
+        Assert.Contains(session.Problems, p => p.Message.Contains("no ground"));
+        Assert.Contains(session.Problems, p => p.Message.Contains("no Exit"));
+
+        session.SelectBlock(BlockNamed(window, "Ground"));
+        Dispatcher.UIThread.RunJobs();
+        OnMap(window, 0, 12, 19, 12);
+        OnMap(window, 24, 12, 63, 12);                     // leaves a gap to jump
+        Choose(window, "TilesTool");
+        session.Select(TileNamed(window, "Platform"));
+        OnMap(window, 33, 4, 44, 4);                      // one blank cell from the ladder, or the colours clash
+        session.Select(TileNamed(window, "Ladder"));
+        OnMap(window, 31, 4, 31, 11);
+        // The only way out is over the platform: the wall is too tall to jump.
+        session.Select(TileNamed(window, "Dark rock"));
+        OnMap(window, 42, 5, 42, 11);
+        session.Select(TileNamed(window, "Fire"));
+        OnMap(window, 39, 11, 39, 11);
+        session.SelectBlock(BlockNamed(window, "Gate top"));
+        OnMap(window, 58, 8, 58, 8);
+        session.SelectBlock(BlockNamed(window, "Gate"));
+        OnMap(window, 58, 10, 58, 10);
+        Choose(window, "EnemiesTool");
+        OnMap(window, 50, 11, 52, 11);                     // placed, then dragged
+        Choose(window, "StartTool");
+        OnMap(window, 5, 11, 5, 11);
+
+        Assert.Equal(new Cell(52, 11), Assert.Single(session.Project.Enemies).At);
+        Assert.Equal(new Cell(5, 11), session.Project.Start);
+        Assert.Empty(session.Problems);
+        Assert.Empty(session.Level.Clashes);
+        Screenshot(window, "level-made.png");
+        if (Environment.GetEnvironmentVariable("STUDIO_LEVEL") is { Length: > 0 } path) session.Project.Save(path);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Enemies_are_selected_moved_and_deleted() => OnWindow(window =>
+    {
+        var session = window.Session;
+        var before = session.Project.ToJson();
+        var count = session.Project.Enemies.Count;
+        var first = session.Project.Enemies[0];
+        Choose(window, "EnemiesTool");
+        OnMap(window, first.At.Column, first.At.Row, first.At.Column, first.At.Row);
+        Screenshot(window, "enemies.png");
+        window.FindControl<NumericUpDown>("PatrolLeft")!.Value = 1;
+        Assert.Equal(first with { Left = 1 }, session.Project.Enemies[0]);
+        OnMap(window, first.At.Column, first.At.Row, first.At.Column, first.At.Row, MouseButton.Right);
+        Assert.Equal(count - 1, session.Project.Enemies.Count);
+        session.Undo();
+        session.Undo();
+        Assert.Equal(before, session.Project.ToJson());
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Blocks_are_built_from_tiles_and_stamped() => OnWindow(window =>
+    {
+        var session = window.Session;
+        session.Select(1);
+        session.AddBlock();
+        session.Select(3);
+        Dispatcher.UIThread.RunJobs();
+        Drag(window, window.FindControl<BlockCanvas>("BlockEditor")!, new Point(70, 20), new Point(70, 20));
+        Assert.Equal(new byte[] { 1, 3, 1, 1 }, session.Block!.Tiles);
+        OnMap(window, 11, 3, 11, 3);                        // an odd cell still fills its 16x16 square
+        Assert.Equal((1, 3, 1, 1), ((int)session.Project.Map[10, 2], (int)session.Project.Map[11, 2],
+            (int)session.Project.Map[10, 3], (int)session.Project.Map[11, 3]));
+        window.FindControl<CheckBox>("BehaviourBox")!.IsChecked = true;
+        Dispatcher.UIThread.RunJobs();
+        Screenshot(window, "blocks.png");
+        while (session.Block is not null) session.DeleteBlock();
+        return Task.CompletedTask;
+    });
+
+    private static SpriteView OpenSprites(MainWindow window)
+    {
+        window.FindControl<TabControl>("Tabs")!.SelectedIndex = 1;
+        Dispatcher.UIThread.RunJobs();
+        return window.FindControl<SpriteView>("Sprites")!;
+    }
+
+    private static void Drag(MainWindow window, Control on, Point from, Point to, MouseButton button = MouseButton.Left)
+    {
+        window.MouseDown(on.TranslatePoint(from, window)!.Value, button);
+        window.MouseMove(on.TranslatePoint(to, window)!.Value);
+        window.MouseUp(on.TranslatePoint(to, window)!.Value, button);
+    }
+
+    [Fact]
+    public Task Sprite_pixels_and_boxes_are_drawn_with_the_mouse() => OnWindow(window =>
+    {
+        var view = OpenSprites(window);
+        var canvas = view.FindControl<SpriteCanvas>("FrameEditor")!;
+        Drag(window, canvas, new Point(8, 8), new Point(24, 8));
+        var frame = window.Session.Frame!;
+        Assert.Equal(SpritePixel.Ink, frame[0, 0]);
+        Assert.Equal(SpritePixel.Ink, frame[1, 0]);
+        Drag(window, canvas, new Point(8, 8), new Point(8, 8), MouseButton.Right);
+        Assert.Equal(SpritePixel.Clear, frame[0, 0]);
+        view.FindControl<RadioButton>("AttackTool")!.IsChecked = true;
+        Drag(window, canvas, new Point(100, 100), new Point(20, 40)); // dragged backwards
+        Assert.Equal(new Box(1, 2, 6, 5), frame.Hitbox);
+        window.Session.Undo();
+        Assert.Null(window.Session.Frame!.Hitbox);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task The_sprite_tab_follows_the_project() => OnWindow(window =>
+    {
+        var view = OpenSprites(window);
+        window.Session.SelectAnimation("slash", 1);
+        Dispatcher.UIThread.RunJobs();
+        Screenshot(window, "sprites.png");
+        var before = window.Session.Project.ToJson();
+        window.Session.AddSprite(SpriteRole.Enemy, 24, 24);
+        window.Session.AddFrame(copySelected: true);
+        window.Session.AddStep();
+        Assert.Equal(5, view.FindControl<ListBox>("SpriteList")!.ItemCount);
+        Assert.Equal(2, window.Session.Animation!.Steps.Count);
+        for (var i = 0; i < 3; i++) window.Session.Undo();
+        Assert.Equal(before, window.Session.Project.ToJson());
+        while (window.Session.Sprite is not null) window.Session.DeleteSprite();
+        Assert.True(view.FindControl<TextBlock>("EmptyText")!.IsVisible);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Looking_at_every_sprite_changes_nothing() => OnWindow(window =>
+    {
+        OpenSprites(window);
+        for (var i = 0; i < window.Session.Project.Sprites.Count; i++)
+        {
+            window.Session.SelectSprite(i);
+            Dispatcher.UIThread.RunJobs();
+        }
+        Assert.False(window.Session.IsDirty);
+        Assert.False(window.Session.CanUndo);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task A_bad_file_is_reported_and_the_editor_stays_open()
+    {
+        var path = Path.GetTempFileName();
+        File.WriteAllText(path, "not json");
+        return OnWindow(window =>
+        {
+            Assert.Contains("Could not open", window.FindControl<TextBox>("Log")!.Text);
+            return Task.CompletedTask;
+        }, path);
+    }
+
+    private static void Screenshot(MainWindow window, string name)
+    {
+        if (Environment.GetEnvironmentVariable("STUDIO_SCREENSHOTS") is not { } folder) return;
+        Directory.CreateDirectory(folder);
+        using var file = File.Create(Path.Combine(folder, name));
+        window.CaptureRenderedFrame()!.Save(file, new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+    }
+}

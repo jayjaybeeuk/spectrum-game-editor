@@ -1,0 +1,73 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:Studio.App" x:Class="Studio.App.SpriteView">
+  <DockPanel>
+    <Border DockPanel.Dock="Left" Width="230" Background="#1b1b1b" Padding="16,12">
+      <ScrollViewer>
+        <StackPanel Spacing="8">
+          <ListBox x:Name="SpriteList" Height="150" />
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Button x:Name="AddSprite" Content="Add sprite" />
+            <Button x:Name="DeleteSprite" Content="Delete" />
+          </StackPanel>
+          <StackPanel x:Name="Details" Spacing="8">
+            <TextBlock Text="Name" />
+            <TextBox x:Name="SpriteName" MaxLength="40" />
+            <TextBlock x:Name="SizeText" Opacity="0.7" />
+            <CheckBox x:Name="OutlineBox" Content="Black outline" />
+            <StackPanel x:Name="OffsetXPanel" Spacing="4">
+              <TextBlock Text="Distance in front of player" />
+              <NumericUpDown x:Name="OffsetX" Minimum="-24" Maximum="24" Increment="2" FormatString="0" />
+            </StackPanel>
+            <StackPanel x:Name="OffsetYPanel" Spacing="4">
+              <TextBlock x:Name="OffsetYLabel" />
+              <NumericUpDown x:Name="OffsetY" Minimum="0" Maximum="72" Increment="1" FormatString="0" />
+            </StackPanel>
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+
+    <TextBlock x:Name="EmptyText" DockPanel.Dock="Top" Margin="16" IsVisible="False"
+               Text="This project has no sprites. Add a player first: the engine needs one before it shows enemies." />
+
+    <ScrollViewer x:Name="Editor">
+      <StackPanel Orientation="Horizontal" Margin="16,12" Spacing="24">
+        <StackPanel Spacing="8" Width="400">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <RadioButton x:Name="InkTool" Content="Ink" IsChecked="True" />
+            <RadioButton x:Name="BlackTool" Content="Black" />
+            <RadioButton x:Name="BodyTool" Content="Body box" Foreground="LimeGreen" />
+            <RadioButton x:Name="AttackTool" Content="Attack box" Foreground="OrangeRed" />
+          </StackPanel>
+          <app:SpriteCanvas x:Name="FrameEditor" HorizontalAlignment="Left" />
+          <TextBlock Opacity="0.6" FontSize="11" TextWrapping="Wrap"
+                     Text="Left button draws, right button clears. Drag to set a box, right-click to remove it. Black hides the scenery behind the sprite; blue-grey lets it show." />
+          <CheckBox x:Name="PreviousBox" Content="Show previous frame" />
+        </StackPanel>
+        <StackPanel Spacing="8">
+          <TextBlock Text="Frames" />
+          <app:FrameStrip x:Name="Frames" HorizontalAlignment="Left" />
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Button x:Name="AddFrame" Content="Add frame" />
+            <Button x:Name="CopyFrame" Content="Duplicate" />
+            <Button x:Name="DeleteFrame" Content="Delete" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,8,0,0">
+            <TextBlock Text="Animation" VerticalAlignment="Center" />
+            <ComboBox x:Name="AnimationBox" Width="120" />
+            <TextBlock x:Name="LengthText" VerticalAlignment="Center" Opacity="0.7" />
+          </StackPanel>
+          <app:FrameStrip x:Name="Timeline" Timeline="True" HorizontalAlignment="Left" />
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Button x:Name="AddStep" Content="Add selected frame" />
+            <Button x:Name="RemoveStep" Content="Remove" />
+            <TextBlock Text="Hold for" VerticalAlignment="Center" Margin="10,0,0,0" />
+            <NumericUpDown x:Name="Duration" Minimum="1" Maximum="250" Increment="1" FormatString="0" Width="120" />
+            <TextBlock Text="steps, 25 a second" VerticalAlignment="Center" Opacity="0.7" />
+          </StackPanel>
+          <app:AnimationPreview x:Name="Preview" HorizontalAlignment="Left" Margin="0,8,0,0" />
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

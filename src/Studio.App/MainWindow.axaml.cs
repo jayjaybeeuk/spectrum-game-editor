@@ -1,0 +1,326 @@
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Platform.Storage;
+using Studio.Core;
+using Studio.Core.Build;
+using Studio.Core.Model;
+
+namespace Studio.App;
+
+public partial class MainWindow : Window
+{
+    private static readonly FilePickerFileType ProjectType = new("Spectrum Studio project") { Patterns = ["*.json"] };
+    private readonly List<(TileFlags Flag, CheckBox Box)> _flags = [];
+    private readonly Dictionary<MapTool, RadioButton> _tools;
+    private bool _refreshing;
+    private bool _closeConfirmed;
+
+    public MainWindow() : this(null) { }
+
+    public MainWindow(string? path)
+    {
+        InitializeComponent();
+        Session = new EditorSession(DemoProject.Create());
+
+        NewButton.Click += async (_, _) => { if (await ConfirmDiscard()) Use(new EditorSession(DemoProject.CreateEmpty())); };
+        OpenButton.Click += async (_, _) => await Open();
+        SaveButton.Click += async (_, _) => await Save(Session.Path);
+        SaveAsButton.Click += async (_, _) => await Save(null);
+        UndoButton.Click += (_, _) => Session.Undo();
+        RedoButton.Click += (_, _) => Session.Redo();
+        BuildButton.Click += async (_, _) => await Build();
+        RunButton.Click += async (_, _) => await BuildAndRun();
+        EmulatorButton.Click += async (_, _) => await ChooseEmulator();
+        AddTileButton.Click += (_, _) => Session.AddTile(copySelected: false);
+        CopyTileButton.Click += (_, _) => Session.AddTile(copySelected: true);
+
+        MapWidth.Minimum = EngineFormat.WindowColumns;
+        MapWidth.Maximum = EngineFormat.MaxMapColumns;
+        MapWidth.ValueChanged += (_, _) => { if (!_refreshing && MapWidth.Value is { } value) Session.ResizeMap((int)value); };
+        ProjectName.MaxLength = EngineFormat.MaxTitleLength;
+        ProjectName.TextChanged += (_, _) => Rename(ProjectName.Text, Session.Project.Name, name => Session.Project.Name = name);
+        TileName.TextChanged += (_, _) => Rename(TileName.Text, Session.Tile.Name, name => Session.Tile.Name = name);
+        GridBox.IsCheckedChanged += (_, _) => Map.ShowGrid = GridBox.IsChecked == true;
+        BehaviourBox.IsCheckedChanged += (_, _) => Map.ShowBehaviour = BehaviourBox.IsChecked == true;
+        _tools = new() { [MapTool.Tiles] = TilesTool, [MapTool.Blocks] = BlocksTool, [MapTool.Enemies] = EnemiesTool, [MapTool.Start] = StartTool };
+        foreach (var (tool, button) in _tools)
+            button.IsCheckedChanged += (_, _) => { if (!_refreshing && button.IsChecked == true) Session.SelectTool(tool); };
+        AddBlockButton.Click += (_, _) => Session.AddBlock();
+        DeleteBlockButton.Click += (_, _) => Session.DeleteBlock();
+        BlockName.TextChanged += (_, _) => { if (Session.Block is { } block) Rename(BlockName.Text, block.Name, name => block.Name = name); };
+        EnemyKind.SelectionChanged += (_, _) =>
+        {
+            if (_refreshing || EnemyKind.SelectedItem is not ComboBoxItem { Tag: int sprite }) return;
+            Session.SelectEnemySprite(sprite);
+        };
+        PatrolLeft.ValueChanged += (_, _) => SetPatrol(enemy => enemy with { Left = (int)(PatrolLeft.Value ?? enemy.Left) });
+        PatrolRight.ValueChanged += (_, _) => SetPatrol(enemy => enemy with { Right = (int)(PatrolRight.Value ?? enemy.Right) });
+        BrightBox.IsCheckedChanged += (_, _) => SetAttribute(bright: BrightBox.IsChecked == true);
+        Map.Hovered += (column, row) => HoverText.Text = $"Column {column}, row {row}";
+
+        foreach (var flag in Enum.GetValues<TileFlags>().Where(f => f != TileFlags.None))
+        {
+            var colour = new SolidColorBrush(MapCanvas.BehaviourColour(flag));
+            var box = new CheckBox { Content = new TextBlock { Text = flag.ToString(), Foreground = colour }, Width = 88 };
+            box.IsCheckedChanged += (_, _) =>
+            {
+                if (_refreshing) return;
+                Session.Edit(() => Session.Tile.Flags = box.IsChecked == true ? Session.Tile.Flags | flag : Session.Tile.Flags & ~flag);
+            };
+            _flags.Add((flag, box));
+            FlagBoxes.Children.Add(box);
+        }
+        for (var colour = 0; colour < 8; colour++)
+        {
+            var value = colour;
+            InkSwatches.Children.Add(Swatch(() => SetAttribute(ink: value)));
+            PaperSwatches.Children.Add(Swatch(() => SetAttribute(paper: value)));
+        }
+
+        Closing += async (_, e) =>
+        {
+            if (_closeConfirmed || !Session.IsDirty) return;
+            e.Cancel = true;
+            if (!await ConfirmDiscard()) return;
+            _closeConfirmed = true;
+            Close();
+        };
+
+        Use(Session);
+        if (path is not null) OpenPath(path);
+    }
+
+    public EditorSession Session { get; private set; }
+
+    private static Border Swatch(Action choose)
+    {
+        var swatch = new Border { Width = 28, Height = 24, BorderThickness = new(2), Cursor = new Cursor(StandardCursorType.Hand) };
+        swatch.PointerPressed += (_, _) => choose();
+        return swatch;
+    }
+
+    public void Use(EditorSession session)
+    {
+        Session.Changed -= Refresh;
+        Session = session;
+        TileEditor.Session = Palette.Session = Map.Session = Blocks.Session = BlockEditor.Session = session;
+        Sprites.Session = session;
+        session.Changed += Refresh;
+        Refresh();
+    }
+
+    private void Refresh()
+    {
+        _refreshing = true;
+        var (tile, level) = (Session.Tile, Session.Level);
+        if (TileName.Text != tile.Name) TileName.Text = tile.Name;
+        if (ProjectName.Text != Session.Project.Name) ProjectName.Text = Session.Project.Name;
+        MapWidth.Value = Session.Project.Map.Columns;
+        BrightBox.IsChecked = tile.Attribute.Bright;
+        foreach (var (flag, box) in _flags) box.IsChecked = tile.Flags.HasFlag(flag);
+        PaintSwatches(InkSwatches, tile.Attribute.Ink);
+        PaintSwatches(PaperSwatches, tile.Attribute.Paper);
+
+        PairText.Text = $"Tile pairs {level.PairCount} / {EngineFormat.MaxPairs}";
+        PairMeter.Maximum = EngineFormat.MaxPairs;
+        PairMeter.Value = Math.Min(level.PairCount, EngineFormat.MaxPairs);
+        PairText.Foreground = level.FitsPairBudget ? Brushes.White : Brushes.OrangeRed;
+        ClashText.Text = level.Clashes.Count switch
+        {
+            0 => "No colour clashes",
+            1 => $"1 colour clash: {level.Clashes[0].Reason}",
+            var n => $"{n} colour clashes. First: {level.Clashes[0].Reason}",
+        };
+        ClashText.Foreground = level.Clashes.Count == 0 ? Brushes.White : Brushes.Magenta;
+        SpriteText.Text = $"Sprites {Session.SpriteBytes:N0} / {EngineFormat.SpriteSpace:N0} bytes";
+        SpriteText.Foreground = Session.SpriteBytes <= EngineFormat.SpriteSpace ? Brushes.White : Brushes.OrangeRed;
+        RefreshLevelTools();
+        UndoButton.IsEnabled = Session.CanUndo;
+        RedoButton.IsEnabled = Session.CanRedo;
+        Title = $"{Path.GetFileName(Session.Path) ?? "Unsaved project"}{(Session.IsDirty ? " *" : "")} - Spectrum Studio";
+        _refreshing = false;
+    }
+
+    private void RefreshLevelTools()
+    {
+        _tools[Session.Tool].IsChecked = true;
+        ToolHint.Text = Session.Tool switch
+        {
+            MapTool.Blocks => "Left button stamps the selected block. To change a block, choose a tile and click one of the block's quarters.",
+            MapTool.Enemies => "Left button places an enemy, or selects and drags one. Right button deletes it. Orange lines show patrols.",
+            MapTool.Start => "Left button moves the player's start. The player stands on the bottom edge of the cell.",
+            _ => "Left button paints, right button picks a tile. Dashed lines mark one screen width. Magenta marks a colour clash.",
+        };
+        EnemyPanel.IsVisible = Session.Tool == MapTool.Enemies;
+        var enemies = Session.Project.Sprites.Select((sprite, index) => (sprite, index)).Where(s => s.sprite.Role == SpriteRole.Enemy).ToList();
+        if (!EnemyKind.Items.OfType<ComboBoxItem>().Select(i => ((int)i.Tag!, (string)i.Content!)).SequenceEqual(enemies.Select(e => (e.index, e.sprite.Name))))
+        {
+            EnemyKind.Items.Clear();
+            foreach (var (sprite, index) in enemies) EnemyKind.Items.Add(new ComboBoxItem { Content = sprite.Name, Tag = index });
+        }
+        EnemyKind.SelectedIndex = enemies.FindIndex(e => e.index == Session.EnemySprite);
+        PatrolLeft.IsEnabled = PatrolRight.IsEnabled = Session.Enemy is not null;
+        PatrolLeft.Value = Session.Enemy?.Left ?? 0;
+        PatrolRight.Value = Session.Enemy?.Right ?? 0;
+        var block = Session.Block;
+        BlockName.IsEnabled = DeleteBlockButton.IsEnabled = block is not null;
+        if (BlockName.Text != (block?.Name ?? "")) BlockName.Text = block?.Name ?? "";
+        ProblemText.Text = Session.Problems.Count == 0 ? "No problems found" : string.Join('\n', Session.Problems.Select(p => p.Message));
+        ProblemText.Foreground = Session.Problems.Count == 0 ? Brushes.White : Session.Problems.Any(p => p.StopsBuild) ? Brushes.OrangeRed : Brushes.Orange;
+    }
+
+    private void SetPatrol(Func<EnemySpawn, EnemySpawn> change)
+    {
+        if (_refreshing) return;
+        Session.BeginEdit();
+        Session.ChangeEnemy(change);
+    }
+
+    private void PaintSwatches(StackPanel panel, int selected)
+    {
+        for (var i = 0; i < panel.Children.Count; i++)
+        {
+            var swatch = (Border)panel.Children[i];
+            swatch.Background = new SolidColorBrush(ZxAttribute.Rgb(i, Session.Tile.Attribute.Bright));
+            swatch.BorderBrush = i == selected ? Brushes.White : Brushes.DimGray;
+        }
+    }
+
+    private void SetAttribute(int? ink = null, int? paper = null, bool? bright = null)
+    {
+        if (_refreshing) return;
+        var old = Session.Tile.Attribute;
+        var attribute = new ZxAttribute(ink ?? old.Ink, paper ?? old.Paper, bright ?? old.Bright);
+        if (attribute != old) Session.Edit(() => Session.Tile.Attribute = attribute);
+    }
+
+    private void Rename(string? text, string current, Action<string> set)
+    {
+        if (_refreshing || text is null || text == current) return;
+        Session.Edit(() => set(text));
+    }
+
+    private async Task Open()
+    {
+        if (!await ConfirmDiscard()) return;
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { FileTypeFilter = [ProjectType] });
+        if (files.FirstOrDefault()?.TryGetLocalPath() is { } path) OpenPath(path);
+    }
+
+    private void OpenPath(string path)
+    {
+        try { Use(EditorSession.Open(path)); }
+        catch (Exception e) when (e is IOException or InvalidDataException or System.Text.Json.JsonException
+                                      or ArgumentException or FormatException or UnauthorizedAccessException)
+        {
+            Log.Text = $"Could not open {path}: {e.Message}";
+        }
+    }
+
+    private async Task<bool> Save(string? path)
+    {
+        path ??= (await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            DefaultExtension = "json", SuggestedFileName = "game.json", FileTypeChoices = [ProjectType],
+        }))?.TryGetLocalPath();
+        if (path is null) return false;
+        try
+        {
+            Session.Save(path);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Text = $"Could not save {path}: {e.Message}";
+            return false;
+        }
+    }
+
+    public async Task<BuildResult?> Build()
+    {
+        // The tape goes in a "build" folder beside the project, so the project needs a home first.
+        if (Session.Path is null && !await Save(null)) return null;
+        var folder = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(Session.Path!))!, "build");
+        var project = GameProject.FromJson(Session.Project.ToJson());
+        BuildButton.IsEnabled = RunButton.IsEnabled = false;
+        Log.Text = "Building...";
+        try
+        {
+            var result = await Task.Run(() => GameBuilder.Build(project, folder));
+            Log.Text = string.Join('\n', result.Messages);
+            return result;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException
+                                      or System.ComponentModel.Win32Exception)
+        {
+            Log.Text = $"Build failed: {e.Message}";
+            return null;
+        }
+        finally
+        {
+            BuildButton.IsEnabled = RunButton.IsEnabled = true;
+        }
+    }
+
+    private async Task BuildAndRun()
+    {
+        if (await Build() is not { Success: true } result) return;
+        if (!Emulator.IsConfigured && !await ChooseEmulator())
+        {
+            Log.Text += "\nNo emulator chosen, so the tape was built but not started.";
+            return;
+        }
+        try { Emulator.Launch(result.TapPath); }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Log.Text += $"\nCould not start the emulator: {e.Message}";
+        }
+    }
+
+    private async Task<bool> ChooseEmulator()
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Choose your Spectrum emulator" });
+        if (files.FirstOrDefault()?.TryGetLocalPath() is not { } path) return false;
+        Emulator.Path = path;
+        Log.Text = $"Emulator set to {path}";
+        return true;
+    }
+
+    /// <summary>Returns true when it is safe to replace the open project.</summary>
+    private async Task<bool> ConfirmDiscard()
+    {
+        if (!Session.IsDirty) return true;
+        var dialog = new Window
+        {
+            Title = "Unsaved changes", SizeToContent = SizeToContent.WidthAndHeight, CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+        };
+        Button Choice(string text, string result)
+        {
+            var button = new Button { Content = text };
+            button.Click += (_, _) => dialog.Close(result);
+            return button;
+        }
+        dialog.Content = new StackPanel
+        {
+            Margin = new(20), Spacing = 16,
+            Children =
+            {
+                new TextBlock { Text = "Save your changes first?" },
+                new StackPanel
+                {
+                    Orientation = Orientation.Horizontal, Spacing = 8,
+                    Children = { Choice("Save", "save"), Choice("Don't save", "discard"), Choice("Cancel", "cancel") },
+                },
+            },
+        };
+        return await dialog.ShowDialog<string?>(this) switch
+        {
+            "save" => await Save(Session.Path),
+            "discard" => true,
+            _ => false,
+        };
+    }
+}

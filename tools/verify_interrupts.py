@@ -1,0 +1,90 @@
+"""Forces an interrupt after every instruction of the drawing code, one run each, and checks
+that the finished picture, and the sprite data it came from, never change.
+
+usage: verify_interrupts.py GAME.sym GAME.sna [ROW ...]      background rows, default 0 7 13
+       verify_interrupts.py GAME.sym GAME.sna sprites I/N    every sprite instruction, part I of N"""
+import re
+import sys
+from skoolkit.cmiosimulator import CMIOSimulator
+from skoolkit.simutils import IFF, PC, from_snapshot
+from skoolkit.snapshot import Snapshot
+
+LEFT, RIGHT = 3, 29
+
+
+class Tracer:
+    slash = False
+
+    def read_port(self, registers, port):
+        return 0xBE if self.slash and port == 0x7FFE else 0xBF
+
+    def write_port(self, registers, port, value, offset=0):
+        pass
+
+
+def main():
+    sym = dict((n, int(v, 16)) for n, _, v in (l.partition(": EQU ") for l in open(sys.argv[1])) if v)
+    sprites = sys.argv[3:4] == ["sprites"]
+    rows = [] if sprites else [int(a) for a in sys.argv[3:]] or [0, 7, 13]
+    sim = from_snapshot(CMIOSimulator, Snapshot.get(sys.argv[2]))
+    tracer = Tracer()
+    sim.set_tracer(tracer)
+    r, mem = sim.registers, sim.memory
+    while r[PC] != sym["main_loop"]:
+        sim.run(r[PC])
+    loops = 0
+    # With sprites, go on until the weapon is out and both caches are full.
+    while r[PC] != sym["render"] or (sprites and not mem[sym["weapon"] + 5]):
+        # step over HALT by hand
+        pc = r[PC]
+        if pc == sym["main_loop"]:
+            r[PC] = pc + 1
+            loops += 1
+            tracer.slash = sprites and loops > 2    # a key held as the level starts is ignored
+            assert loops < 50, "the weapon never came out"
+        else:
+            sim.run(pc)
+    start_r, start_m = list(r), list(mem)
+    guarded = []
+    # The engine leaves two bytes free before each stored enemy frame for interrupts to use.
+    spare = [v - n for name, v in sym.items() if re.fullmatch(r"enemy\d+_f\d+[lr]\d", name) for n in (1, 2)]
+    if sprites:
+        cache = sym["CACHE_SIZE"]
+        guarded = [(sym["SPRITES"], sym["data_end"]), (sym["player_cache"] + 5, sym["player_cache"] + cache),
+                   (sym["weapon_cache"] + 5, sym["weapon_cache"] + cache)]
+
+    def draw(interrupt_at):
+        r[:], mem[:] = start_r, start_m
+        n = 0
+        in_sprites = []
+        while r[PC] != sym["render_end"]:
+            pc = r[PC]
+            if interrupt_at < 0 and sprites and sym["sprite_hook"] <= pc < sym["draw_routines"]:
+                in_sprites.append(n)
+            sim.run(pc)
+            if n == interrupt_at:
+                r[IFF] = 1
+                assert sim.accept_interrupt(r, mem, pc), "interrupt was not accepted"
+            n += 1
+        attrs = [mem[0x5800 + i] for i in range(14 * 32)]
+        pixels = [mem[0x4000 + a] for a in range(0x1800) if LEFT <= a & 31 < RIGHT]
+        for address in spare:
+            mem[address] = 0
+        data = [mem[a:b] for a, b in guarded]
+        return (attrs, pixels, data), n, in_sprites
+
+    want = draw(-1)
+    if sprites:
+        part, parts = map(int, sys.argv[4].split("/"))
+        positions = want[2][part - 1::parts]
+    else:
+        per_row = want[1] // 14
+        positions = [n for row in rows for n in range(row * per_row, (row + 1) * per_row)]
+    bad = [n for n in positions if draw(n)[0] != want[0]]
+    total, rows = len(positions), rows or "sprites"
+    print(f"{total} interrupt positions in {rows}: {len(bad)} damaged the picture" + (f", first {bad[:5]}" if bad else ""))
+    return bool(bad)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
