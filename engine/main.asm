@@ -9,6 +9,7 @@
 
     DEVICE ZXSPECTRUM48
     INCLUDE "format.inc"
+    INCLUDE "level.inc"
     INCLUDE "sprites.inc"
 
 ROM_FONT    EQU 0x3C00
@@ -87,7 +88,7 @@ start:
     im 2
     call draw_static
     IF HAS_PLAYER
-        call start_level
+        call new_game
     ENDIF
     ei
 
@@ -307,104 +308,6 @@ move_left:
     ENDIF
 
 ; ---------------------------------------------------------------------------
-draw_static:
-    xor a
-    out (254), a
-    ld hl, SCREEN
-    ld de, SCREEN + 1
-    ld bc, 6911
-    ld (hl), a
-    ldir
-    ld hl, ATTRS + WIN_ROWS * 32
-    ld de, ATTRS + WIN_ROWS * 32 + 1
-    ld bc, (24 - WIN_ROWS) * 32 - 1
-    ld (hl), HUD_ATTR
-    ldir
-    ld hl, ATTRS + (WIN_ROWS + 1) * 32
-    ld b, 32
-.rule_attr:
-    ld (hl), FRAME_ATTR
-    inc l
-    djnz .rule_attr
-    ld hl, SCREEN + ((WIN_ROWS + 1) & 0x18) * 256 + ((WIN_ROWS + 1) & 7) * 32 + 3 * 256
-    ld b, 32
-.rule:
-    ld (hl), 0xFF
-    inc h
-    ld (hl), 0xFF
-    dec h
-    inc l
-    djnz .rule
-    ld hl, title
-    ld de, SCREEN + 0x1000 + 2 * 32 + 4     ; row 18
-    ld b, title_end - title
-    ; fall through
-
-; Print B characters from HL at screen address DE.
-print:
-    push bc
-    push hl
-    push de
-    ld l, (hl)
-    ld h, 0
-    add hl, hl
-    add hl, hl
-    add hl, hl
-    ld bc, ROM_FONT
-    add hl, bc
-    ld b, 8
-.line:
-    ld a, (hl)
-    ld (de), a
-    inc hl
-    inc d
-    djnz .line
-    pop de
-    pop hl
-    pop bc
-    inc hl
-    inc e
-    djnz print
-    ret
-
-; Messages appear a few characters at a time, because printing is slow.
-CHARS_PER_STEP EQU 4
-show_message:
-    ld hl, complete
-    jr message
-clear_message:
-    ld hl, blank
-message:
-    ld (message_text), hl
-    ld hl, SCREEN + 0x1000 + 4 * 32 + 4     ; row 20
-    ld (message_at), hl
-    ld a, (blank - complete) / CHARS_PER_STEP
-    ld (message_left), a
-    ret
-
-print_message:
-    ld a, (message_left)
-    or a
-    ret z
-    dec a
-    ld (message_left), a
-    ld hl, (message_text)
-    ld de, (message_at)
-    ld b, CHARS_PER_STEP
-    call print
-    ld (message_text), hl
-    ld (message_at), de
-    ret
-
-message_text: DW 0
-message_at:   DW 0
-message_left: DB 0
-    ASSERT (blank - complete) % CHARS_PER_STEP == 0
-
-complete:   DB "LEVEL COMPLETE - PRESS SPACE"
-blank:      DS $ - complete, ' '
-title:      TITLE_TEXT
-title_end:
 camera_x:   DW 0
 pair_page:  DB PAIRS / 256
 drawn_column: DB 0xFF           ; no real column, so the first drawing does the colours
@@ -413,14 +316,18 @@ auto_pan:   DB 1                ; 0 = off, 1 = right, 2 = left
 code_end:
     ASSERT code_end <= MAP
 
+    ORG LOW_CODE
+    INCLUDE "game.asm"
+
 ; ---------------------------------------------------------------------------
-; 10 CLEAR VAL "32767": LOAD ""CODE : RANDOMIZE USR VAL "start"
+; 10 CLEAR VAL "29695": LOAD ""CODE : RANDOMIZE USR VAL "start"
     ORG 0x6000
+    ASSERT LOW_CODE == 29696
 loader:
     DB 0, 10
     DW loader_line_end - loader_line
 loader_line:
-    DB 0xFD, 0xB0, "\"32767\":", 0xEF, "\"\"", 0xAF, ":"
+    DB 0xFD, 0xB0, "\"29695\":", 0xEF, "\"\"", 0xAF, ":"
     DB 0xF9, 0xC0, 0xB0, "\""
     DB '0' + start / 10000, '0' + start / 1000 % 10, '0' + start / 100 % 10, '0' + start / 10 % 10, '0' + start % 10
     DB "\"", 13
@@ -428,7 +335,7 @@ loader_line_end:
 
     EMPTYTAP "game.tap"
     SAVETAP "game.tap", BASIC, "loader", loader, loader_line_end - loader, 10
-    SAVETAP "game.tap", CODE, "game", PAIRS, data_end - PAIRS
+    SAVETAP "game.tap", CODE, "game", LOW_CODE, data_end - LOW_CODE
     ORG 0x6000
     DS loader_line_end - loader, 0
     SAVESNA "game.sna", start

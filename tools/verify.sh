@@ -33,15 +33,18 @@ expect() { # wanted exit code, label, command...
   if [ $got = $want ]; then echo "ok    $label"; else echo "WRONG $label"; tail -5 "$OUT/$label"; fi | tee "$OUT/$label.result"; }
 broken() { # label, perl edit
   local d=build/broken-$1; mkdir -p $d; cp $C/*.bin $C/*.inc engine/*.asm $d; [ -n "$3" ] && cp $3/*.bin $3/*.inc $d
-  perl -0pi -e "$2" $d/main.asm $d/sprites.asm $d/player.asm
-  if [ "$(cat engine/{main,sprites,player}.asm | cksum)" = "$(cat $d/{main,sprites,player}.asm | cksum)" ]; then echo "WRONG broken-$1 edit no longer applies" | tee "$OUT/broken-$1.result"; return; fi
+  perl -0pi -e "$2" $d/{main,sprites,player,combat,game}.asm
+  if [ "$(cat engine/{main,sprites,player,combat,game}.asm | cksum)" = "$(cat $d/{main,sprites,player,combat,game}.asm | cksum)" ]; then echo "WRONG broken-$1 edit no longer applies" | tee "$OUT/broken-$1.result"; return; fi
   (cd $d && "$ASM" --nologo --msg=err --sym=game.sym main.asm)
   case $1 in
     isr) expect 1 broken-isr $PY/python tools/verify_interrupts.py $d/game.sym $d/game.sna 7;;
     isr-data) expect 1 broken-isr-data $PY/python tools/verify_interrupts.py $d/game.sym $d/game.sna sprites 1/8;;
     top-colours) load $d game.tap tap128 -c machine=128
       expect 1 broken-$1 $PY/python tools/verify_scroll.py $GAME $d/game.sym $d/tap128.z80 --route "$OUT/route.txt" --steps 200;;
-    move-*) expect 1 broken-$1 $PY/python tools/verify_player.py $MAZE $d/game.sym $d/game.sna random 5 4000;;
+    hit-*) expect 1 broken-$1 $PY/python tools/verify_player.py $GAME $d/game.sym $d/game.sna random 1 3000;;
+    show-*) expect 1 broken-$1 $PY/python tools/verify_scroll.py $GAME $d/game.sym $d/game.sna --route "$OUT/lose.txt" --steps 200;;
+    move-hazard) expect 1 broken-$1 $PY/python tools/verify_player.py $MAZE $d/game.sym $d/game.sna random 8 4000;; # one that touches fire
+    move-*) expect 1 broken-$1 $PY/python tools/verify_player.py $MAZE $d/game.sym $d/game.sna random 3 4000;;
     *) expect 1 broken-$1 $PY/python tools/verify_scroll.py $CAST $d/game.sym $d/game.sna --player 86 --key P --steps 10;;
   esac; }
 for m in tap48 tap128 tzx48; do
@@ -59,12 +62,24 @@ for m in 48 128; do
   check right-edge  --player 1990 --key P --steps 30
 done
 wait
-# The player's movement against an independent model, and a full play-through of the demo level.
-expect 0 level-can-be-completed $PY/python tools/verify_player.py $GAME $G/game.sym $G/game.sna solve "$OUT/route.txt"
-expect 0 mouse-made-level-can-be-completed $PY/python tools/verify_player.py $MADE $D/game.sym $D/game.sna solve "$OUT/made.txt"
-expect 0 mouse-made-play-through $PY/python tools/verify_scroll.py $MADE $D/game.sym $D/game.sna --route "$OUT/made.txt" --steps 300 &
-for n in 1 2 3 4 5 6; do expect 0 movement-$n $PY/python tools/verify_player.py $MAZE $Z/game.sym $Z/game.sna random $n 4000 & done
-for m in 48 128; do expect 0 play-through-$m $PY/python tools/verify_scroll.py $GAME $G/game.sym $G/tap$m.z80 --route "$OUT/route.txt" --steps 500 & done
+# The rules against an independent model: random games, then a win, a win with fighting and a game over.
+rules() { expect 0 "$1" $PY/python tools/verify_player.py "${@:2}"; }
+rules level-can-be-completed $GAME $G/game.sym $G/game.sna solve "$OUT/route.txt" &
+rules level-can-be-fought-through $GAME $G/game.sym $G/game.sna fight "$OUT/fight.txt" &
+rules game-over $GAME $G/game.sym $G/game.sna lose "$OUT/lose.txt" &
+rules mouse-made-level-can-be-completed $MADE $D/game.sym $D/game.sna solve "$OUT/made.txt" &
+for n in 1 2 3 4 5 6; do rules rules-maze-$n $MAZE $Z/game.sym $Z/game.sna random $n 4000 "$OUT/maze$n.txt" & done
+for n in 1 2 3 4; do rules rules-demo-$n $GAME $G/game.sym $G/game.sna random $n 3000 & done
+wait
+# The same games on screen, every frame.
+shows() { expect 0 "$1" $PY/python tools/verify_scroll.py "${@:2}"; }
+shows mouse-made-play-through $MADE $D/game.sym $D/game.sna --route "$OUT/made.txt" --steps 300 &
+for m in 48 128; do
+  shows play-through-$m $GAME $G/game.sym $G/tap$m.z80 --route "$OUT/route.txt" --steps 540 &
+  shows fight-through-$m $GAME $G/game.sym $G/tap$m.z80 --route "$OUT/fight.txt" --steps 610 &
+  shows game-over-$m $GAME $G/game.sym $G/tap$m.z80 --route "$OUT/lose.txt" --steps 460 &
+done
+for n in 3 4; do shows random-game-$n $MAZE $Z/game.sym $Z/game.sna --route "$OUT/maze$n.txt" --steps 700 & done
 wait
 for r in 0 7 13; do expect 0 interrupts-row-$r $PY/python tools/verify_interrupts.py $B/game.sym $B/game.sna $r & done
 for i in 1 2 3 4; do expect 0 interrupts-sprites-$i $PY/python tools/verify_interrupts.py $C/game.sym $C/game.sna sprites $i/4 & done
@@ -79,6 +94,14 @@ broken top-colours 's/COLOUR_DELAY EQU 2/COLOUR_DELAY EQU 0/' $G &
 broken move-width 's/BODY_RIGHT  EQU 17/BODY_RIGHT EQU 15/' $Z &
 broken move-jump 's/DB -6, -6, -5/DB -6, -6, -6/' $Z &
 broken move-ladder 's/    cpl\n    and IS_LADDER\n/    and IS_LADDER\n/' $Z &
+broken hit-edge 's/jr z, .none  /ret z  /' $G &
+broken move-hazard 's/HAZARD_DAMAGE   EQU 2/HAZARD_DAMAGE EQU 1/' $Z &
+broken hit-twice 's/HIT_STEPS   EQU 16/HIT_STEPS EQU 4/' $G &
+broken move-crumble 's/CRUMBLE_STEPS       EQU 12/CRUMBLE_STEPS EQU 13/' $Z &
+broken move-restore 's/    dec c\n    ld a, d\n    ld \(bc\), a\n/    dec c\n/' $Z &
+broken show-blink 's/    ret m  /    nop  /' $G &
+broken show-score 's/TEXT_LEFT \+ 10/TEXT_LEFT + 9/' $G &
+wait
 broken isr 's/ld hl, 0\n    jr c, .on_screen/ld hl, 257\n    jr c, .on_screen/' &
 broken isr-data 's/    ld h, d\n    ld l, e\n.on_screen/.on_screen/' &
 wait
@@ -90,5 +113,5 @@ sweep heights-48-jump          $C/game.sym $C/tap48.z80  --player 700 --route 'Q
 sweep heights-128-music-slash  $M/game.sym $M/tap128.z80 --player 60 --key S
 sweep heights-128-music-scroll $M/game.sym $M/tap128.z80 --player 700 --key P
 sweep heights-128-music-jump   $M/game.sym $M/tap128.z80 --player 700 --route 'QP*14 P*12 QO*14 O*12'
-cat "$OUT/level-can-be-completed" "$OUT/mouse-made-level-can-be-completed" | sed 's/^/        /'
+cat "$OUT/level-can-be-completed" "$OUT/level-can-be-fought-through" "$OUT/game-over" "$OUT/mouse-made-level-can-be-completed" | sed 's/^/        /'
 ! grep -q WRONG "$OUT"/*.result

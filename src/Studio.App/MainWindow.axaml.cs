@@ -60,6 +60,12 @@ public partial class MainWindow : Window
         BrightBox.IsCheckedChanged += (_, _) => SetAttribute(bright: BrightBox.IsChecked == true);
         Map.Hovered += (column, row) => HoverText.Text = $"Column {column}, row {row}";
 
+        PickupLabel.Foreground = new SolidColorBrush(MapCanvas.PickupColour);
+        PickupBox.ItemsSource = Enum.GetValues<Pickup>();
+        PickupBox.SelectionChanged += (_, _) =>
+        {
+            if (!_refreshing && PickupBox.SelectedItem is Pickup pickup && pickup != Session.Tile.Pickup) Session.Edit(() => Session.Tile.Pickup = pickup);
+        };
         foreach (var flag in Enum.GetValues<TileFlags>().Where(f => f != TileFlags.None))
         {
             var colour = new SolidColorBrush(MapCanvas.BehaviourColour(flag));
@@ -120,6 +126,7 @@ public partial class MainWindow : Window
         MapWidth.Value = Session.Project.Map.Columns;
         BrightBox.IsChecked = tile.Attribute.Bright;
         foreach (var (flag, box) in _flags) box.IsChecked = tile.Flags.HasFlag(flag);
+        PickupBox.SelectedItem = tile.Pickup;
         PaintSwatches(InkSwatches, tile.Attribute.Ink);
         PaintSwatches(PaperSwatches, tile.Attribute.Paper);
 

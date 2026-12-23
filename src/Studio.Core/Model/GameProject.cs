@@ -21,14 +21,16 @@ public sealed class GameProject
     };
 
     // Pixels and map rows are stored as text so changes are readable in a git diff.
-    private sealed record TileFile(string Name, int Ink, int Paper, bool Bright, string Flags, string[] Pixels);
+    private sealed record TileFile(string Name, int Ink, int Paper, bool Bright, string Flags, string[] Pixels, string? Pickup);
     private sealed record FrameFile(string[] Pixels, int[]? Hurtbox, int[]? Hitbox);
     private sealed record AnimationFile(string Name, string Steps);
     private sealed record SpriteFile(string Name, string Role, int Width, int Height, bool Outline, int OffsetX, int OffsetY,
-        FrameFile[] Frames, AnimationFile[] Animations);
+        FrameFile[] Frames, AnimationFile[] Animations, FoeFile? Enemy);
+    private sealed record FoeFile(string Behaviour, int Health, int Damage, int Points);
     private sealed record BlockFile(string Name, int[] Tiles);
     private sealed record EnemyFile(int Sprite, int Column, int Row, int Left, int Right);
     // Version 1 had no sprites. Version 2 had no blocks, start or enemies.
+    // Version 3 had no pickups or enemy behaviour.
     private sealed record ProjectFile(int Version, string Name, TileFile[] Tiles, string[] Map, SpriteFile[]? Sprites,
         BlockFile[]? Blocks, int[]? Start, EnemyFile[]? Enemies);
 
@@ -44,7 +46,7 @@ public sealed class GameProject
             t.Name, t.Attribute.Ink, t.Attribute.Paper, t.Attribute.Bright, t.Flags.ToString(),
             Enumerable.Range(0, Tile.Size)
                 .Select(y => string.Concat(Enumerable.Range(0, Tile.Size).Select(x => t[x, y] ? '#' : '.')))
-                .ToArray()));
+                .ToArray(), t.Pickup == Pickup.None ? null : t.Pickup.ToString()));
         var rows = Enumerable.Range(0, TileMap.Rows)
             .Select(r => string.Concat(Enumerable.Range(0, Map.Columns).Select(c => Map[c, r].ToString("X2"))));
         var sprites = Sprites.Select(s => new SpriteFile(
@@ -54,8 +56,9 @@ public sealed class GameProject
                     .Select(y => string.Concat(Enumerable.Range(0, f.Width).Select(x => PixelLetters[(int)f[x, y]])))
                     .ToArray(), ToArray(f.Hurtbox), ToArray(f.Hitbox))).ToArray(),
             s.Animations.Select(a => new AnimationFile(
-                a.Name, string.Join(' ', a.Steps.Select(step => $"{step.Frame}x{step.Duration}")))).ToArray()));
-        return JsonSerializer.Serialize(new ProjectFile(3, Name, tiles.ToArray(), rows.ToArray(), sprites.ToArray(),
+                a.Name, string.Join(' ', a.Steps.Select(step => $"{step.Frame}x{step.Duration}")))).ToArray(),
+            s.Role == SpriteRole.Enemy ? new FoeFile(s.Behaviour.ToString(), s.Health, s.Damage, s.Points) : null));
+        return JsonSerializer.Serialize(new ProjectFile(4, Name, tiles.ToArray(), rows.ToArray(), sprites.ToArray(),
             Blocks.Select(b => new BlockFile(b.Name, b.Tiles.Select(t => (int)t).ToArray())).ToArray(),
             [Start.Column, Start.Row],
             Enemies.Select(e => new EnemyFile(e.Sprite, e.At.Column, e.At.Row, e.Left, e.Right)).ToArray()), Json);
@@ -65,7 +68,7 @@ public sealed class GameProject
     {
         var file = JsonSerializer.Deserialize<ProjectFile>(json, Json)
             ?? throw new InvalidDataException("The project file is empty.");
-        if (file.Version is not (1 or 2 or 3)) throw new InvalidDataException($"Project version {file.Version} is not supported.");
+        if (file.Version is not (1 or 2 or 3 or 4)) throw new InvalidDataException($"Project version {file.Version} is not supported.");
         if (file.Tiles is null || file.Tiles.Length is 0 or > MaxTiles)
             throw new InvalidDataException($"A project needs between 1 and {MaxTiles} tiles.");
         if (file.Map is null || file.Map.Length != TileMap.Rows || file.Map.Any(r => r.Length != file.Map[0].Length || r.Length % 2 != 0))
@@ -81,6 +84,7 @@ public sealed class GameProject
                 Name = t.Name,
                 Attribute = new ZxAttribute(t.Ink, t.Paper, t.Bright),
                 Flags = Enum.Parse<TileFlags>(t.Flags),
+                Pickup = ReadName<Pickup>(t.Pickup ?? nameof(Pickup.None)),
             };
             for (var y = 0; y < Tile.Size; y++)
                 for (var x = 0; x < Tile.Size; x++)
@@ -125,6 +129,10 @@ public sealed class GameProject
         }
     }
 
+    private static T ReadName<T>(string name) where T : struct, Enum =>
+        Enum.TryParse<T>(name, out var value) && Enum.IsDefined(value)
+            ? value : throw new InvalidDataException($"'{name}' is not a known {typeof(T).Name}.");
+
     private static Sprite ReadSprite(SpriteFile file)
     {
         var sprite = new Sprite(file.Width, file.Height)
@@ -132,6 +140,14 @@ public sealed class GameProject
             Name = file.Name, Role = Enum.Parse<SpriteRole>(file.Role), Outline = file.Outline,
             OffsetX = file.OffsetX, OffsetY = file.OffsetY,
         };
+        if (file.Enemy is { } foe)
+        {
+            if (foe.Health is < 1 or > Sprite.MaxHealth || foe.Damage is < 0 or > Sprite.MaxDamage
+                || foe.Points is < 0 or > Sprite.MaxPoints || foe.Points % 10 != 0)
+                throw new InvalidDataException($"Sprite '{file.Name}' has health, damage or points out of range.");
+            (sprite.Behaviour, sprite.Health, sprite.Damage, sprite.Points) =
+                (ReadName<Behaviour>(foe.Behaviour), foe.Health, foe.Damage, foe.Points);
+        }
         if (file.Frames is null || file.Frames.Length is 0 or > Sprite.MaxFrames)
             throw new InvalidDataException($"Sprite '{file.Name}' needs between 1 and {Sprite.MaxFrames} frames.");
         foreach (var f in file.Frames)

@@ -48,6 +48,10 @@
                 <CheckBox x:Name="BrightBox" Content="Bright" />
                 <TextBlock Text="Behaviour" />
                 <WrapPanel x:Name="FlagBoxes" />
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <TextBlock x:Name="PickupLabel" Text="Pickup" VerticalAlignment="Center" />
+                  <ComboBox x:Name="PickupBox" Width="140" />
+                </StackPanel>
                 <TextBlock Text="Tiles" />
                 <app:TilePalette x:Name="Palette" HorizontalAlignment="Left" />
                 <StackPanel Orientation="Horizontal" Spacing="6">

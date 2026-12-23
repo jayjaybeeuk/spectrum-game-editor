@@ -49,8 +49,9 @@ public static class GameBuilder
         File.WriteAllBytes(Path.Combine(folder, "attrs.bin"), level.Attributes);
         File.WriteAllBytes(Path.Combine(folder, "flags.bin"), level.Flags);
         File.WriteAllBytes(Path.Combine(folder, "map.bin"), level.Map);
+        File.WriteAllText(Path.Combine(folder, "level.inc"), level.ChangesToAssembly());
         File.WriteAllText(Path.Combine(folder, "sprites.inc"), sprites.Assembly);
-        foreach (var name in new[] { "main.asm", "sprites.asm", "player.asm" })
+        foreach (var name in new[] { "main.asm", "sprites.asm", "player.asm", "combat.asm", "game.asm" })
             File.WriteAllText(Path.Combine(folder, name), ReadEngineSource(name));
 
         var (exitCode, output) = Toolchain.Run(tool, folder, "--nologo", "--msg=war", "--sym=game.sym", "main.asm");

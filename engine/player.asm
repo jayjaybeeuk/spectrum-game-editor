@@ -10,6 +10,7 @@ ON_GROUND   EQU 0
 IN_AIR      EQU 1
 CLIMBING    EQU 2
 SLASHING    EQU 3
+RIDING      EQU 4               ; holding a swinging rope
 
 BODY_LEFT   EQU 6
 BODY_MIDDLE EQU 12
@@ -226,9 +227,21 @@ move_sideways:
 update_player:
     ld ix, player
     call read_keys
-    ld a, (level_done)
+    ld a, (game_state)
     or a
-    jp nz, .finished
+    jp nz, .not_playing
+    ld hl, player_safe
+    ld a, (hl)
+    or a
+    jr z, .steady
+    dec (hl)
+    ld a, (hl)
+    and 2
+    rrca
+    rrca                        ; blink while nothing can hurt
+.steady:
+    or 1
+    ld (ix + E_KIND), a
     ld a, (player_mode)
     dec a
     jp z, .in_air
@@ -236,6 +249,8 @@ update_player:
     jp z, .climb
     dec a
     jp z, .slash
+    dec a
+    jp z, .ride
 
 ; On the ground
     bit KEY_SLASH, d
@@ -291,6 +306,10 @@ update_player:
     add a, 16
     call grab_ladder
     jp nz, .climb_pose
+    IF ENEMY_COUNT
+        call grab_rope
+        jp nz, .ride_pose
+    ENDIF
 .no_grab:
     ld a, (arc_position)
     ld c, a
@@ -368,7 +387,7 @@ update_player:
     sub HEIGHT
     ld (ix + E_Y), a
     cp WIN_ROWS * 8 - HEIGHT + 1
-    jp nc, .lost
+    jp nc, .fell
     ld hl, player_jump
     ; fall through
 
@@ -377,6 +396,14 @@ update_player:
     call animate
 ; What is the player touching?
 .touch:
+    IF CRUMBLE_CELLS
+        ld a, (player_mode)
+        or a
+        call z, step_on_tiles
+    ENDIF
+    IF PICKUP_CELLS
+        call touch_pickups
+    ENDIF
     ld a, (ix + E_Y)
     add a, 20
     ld b, a
@@ -388,19 +415,59 @@ update_player:
     call player_flags
     or d
     ld d, a
-    and IS_HAZARD
-    jp nz, .lost
-    ld a, d
     and IS_EXIT
-    jp z, move_camera
-    ld a, 1
-    ld (level_done), a
-    ld (message_due), a
+    jr z, .no_exit
+    ld a, COMPLETE
+    ld (game_state), a
+    ld (ix + E_KIND), 1
+    ld hl, complete_text
+    call show_message
     jp move_camera
-.lost:
-    ld a, 1
-    ld (restart_due), a
-    ret
+.no_exit:
+    ld a, d
+    and IS_HAZARD
+    jp z, move_camera
+    ld a, (player_safe)
+    or a
+    ld a, HAZARD_DAMAGE
+    call z, hurt_player
+    jp move_camera
+.fell:
+    ld (ix + E_Y), WIN_ROWS * 8 - HEIGHT
+    jp lose_life
+
+    IF ENEMY_COUNT
+.ride:
+    bit KEY_UP, d
+    ld a, 0
+    jp nz, .leave_ground        ; jump off
+    bit KEY_DOWN, e
+    ld a, FALL
+    jp nz, .leave_ground
+    bit KEY_RIGHT, e
+    jr z, .not_turning_right
+    ld (ix + E_FACING), 0
+.not_turning_right:
+    bit KEY_LEFT, e
+    jr z, .not_turning_left
+    ld (ix + E_FACING), 1
+.not_turning_left:
+    ld iy, (rope_slot)
+    ld hl, (rope)
+    push hl
+    pop ix
+    call hand_position
+    ld ix, player
+    ld (ix + E_X), l
+    ld (ix + E_X + 1), h
+    ld (ix + E_Y), a
+.ride_pose:
+    ld hl, player_climb
+    call play_animation         ; holding still
+    jp .touch
+    ELSE
+.ride:
+    ENDIF
 
 .climb:
     ld a, e
@@ -506,12 +573,162 @@ update_player:
     ld hl, player_idle
     jp play_animation
 
-.finished:
+.not_playing:
+    dec a
+    jr nz, .wait_for_space
+    ld hl, state_timer          ; dying
+    dec (hl)
+    ld a, (hl)
+    jr z, .died
+    and 2
+    rrca
+    rrca
+    or 1
+    ld (ix + E_KIND), a
+    ret
+.died:
+    ld a, (lives)
+    or a
+    ld a, 1
+    jr nz, .restart
+    ld (ix + E_KIND), 0
+    ld a, GAME_OVER
+    ld (game_state), a
+    ld hl, over_text
+    jp show_message
+.wait_for_space:
     bit KEY_SLASH, d
-    jp nz, .lost                ; play again
+    ld a, 2
+    jr nz, .restart
+    ld a, (game_state)
+    cp COMPLETE
+    ret nz
     ld hl, player_idle
     call play_animation
     jp animate
+.restart:
+    ld (restart_due), a
+    ret
+
+    IF CRUMBLE_CELLS
+step_on_tiles:
+    ld a, (ix + E_Y)
+    add a, HEIGHT
+    ld b, a
+    ld c, BODY_LEFT
+    call .point
+    ld c, BODY_MIDDLE
+    call .point
+    ld c, BODY_RIGHT
+.point:
+    ld a, b
+    call player_flags
+    and IS_CRUMBLE
+    ret z
+    push bc
+    call player_cell
+    call start_crumbling
+    pop bc
+    ret
+    ENDIF
+
+    IF PICKUP_CELLS
+; Six points: either side of the body at three heights.
+touch_pickups:
+    ld a, (ix + E_Y)
+    add a, 4
+    call .pair
+    ld a, b
+    add a, 8
+    call .pair
+    ld a, b
+    add a, 8
+.pair:
+    ld b, a
+    ld c, 8
+    call .point
+    ld c, 15
+.point:
+    ld a, b
+    call player_flags
+    rla                         ; IS_PICKUP
+    ret nc
+    push bc
+    call take_pickup
+    pop bc
+    ret
+    ASSERT IS_PICKUP == 128
+    ENDIF
+
+    IF ENEMY_COUNT
+; IX = rope, IY = its slot. Returns where the player hangs from it in HL and A.
+hand_position:
+    ld l, (ix + E_X)
+    ld h, (ix + E_X + 1)
+    ld a, (iy + S_HAND_X)       ; from -4 to 0
+    ld e, a
+    rla
+    sbc a, a
+    ld d, a
+    add hl, de
+    ld a, (ix + E_Y)
+    add a, (iy + S_HAND_Y)
+    ret
+
+; Is there a rope's end within 12 pixels across and 8 down? If so, hold it and return NZ.
+grab_rope:
+    push ix
+    ld ix, enemies
+    ld iy, slots
+    ld b, ENEMY_COUNT
+.look:
+    push bc
+    ld a, (ix + E_KIND)
+    or a
+    jr z, .no
+    ld a, (iy + S_BEHAVIOUR)
+    cp DOES_SWING
+    jr nz, .no
+    call hand_position
+    ld c, a
+    push hl
+    ld de, (player + E_X)
+    or a
+    sbc hl, de
+    ld de, 11
+    add hl, de                  ; 0 to 22 if it is close enough
+    ld de, 23
+    or a
+    sbc hl, de
+    pop hl
+    jr nc, .no
+    ld a, (player + E_Y)
+    sub c
+    add a, 7
+    cp 15
+    jr nc, .no
+    ld (player + E_X), hl
+    ld a, c
+    ld (player + E_Y), a
+    ld (rope), ix
+    ld (rope_slot), iy
+    ld a, RIDING
+    ld (player_mode), a
+    pop bc
+    pop ix
+    or a
+    ret
+.no:
+    call next_slot
+    pop bc
+    djnz .look
+    pop ix
+    xor a
+    ret
+
+rope:         DW 0
+rope_slot:    DW 0
+    ENDIF
 
 ; ---------------------------------------------------------------------------
 move_camera:
@@ -535,6 +752,3 @@ move_camera:
 player_mode:  DB ON_GROUND
 arc_position: DB 0
 last_keys:    DB 0
-level_done:   DB 0
-message_due:  DB 0
-restart_due:  DB 0

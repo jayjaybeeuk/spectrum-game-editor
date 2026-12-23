@@ -356,6 +356,7 @@ public sealed class EditorSession
                 Tile.Rows.CopyTo(tile.Rows, 0);
                 tile.Attribute = Tile.Attribute;
                 tile.Flags = Tile.Flags;
+                tile.Pickup = Tile.Pickup;
             }
             Project.Tiles.Add(tile);
             SelectedTile = Project.Tiles.Count - 1;
