@@ -2,6 +2,7 @@
 # Makes dist/SpectrumStudio, a folder with Spectrum Studio.app that runs on a Mac with nothing else installed.
 # usage: package-macos.sh [osx-arm64|osx-x64] [path/to/sjasmplus]
 # On a Mac, sjasmplus is downloaded and built automatically when no binary is given.
+# STUDIO_VERSION=0.8 sets the version that the app says it is.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [ -d /opt/homebrew/opt/dotnet@10 ] && . ./env.sh
@@ -33,10 +34,16 @@ fi
 # A single file leaves only programs and libraries in Contents/MacOS. A signature on anything else there is easily lost.
 mkdir "$WORK/no-packs"
 dotnet publish src/Studio.App -c Release -r "$RID" --self-contained -p:PublishSingleFile=true -p:DebugType=none \
-  -p:NetCoreTargetingPackRoot="$WORK/no-packs" -p:AllowMissingPrunePackageData=true -o "$WORK/app" -v q
+  -p:NetCoreTargetingPackRoot="$WORK/no-packs" -p:AllowMissingPrunePackageData=true \
+  ${STUDIO_VERSION:+-p:Version="$STUDIO_VERSION"} -o "$WORK/app" -v q
 rm -rf "$OUT"
 mkdir -p "$APP/Contents/MacOS" "$OUT/samples/music" "$OUT/licences" "$OUT/docs/images"
 cp packaging/Info.plist "$APP/Contents/Info.plist"
+if [ -n "${STUDIO_VERSION:-}" ] && command -v plutil >/dev/null; then
+  for key in CFBundleShortVersionString CFBundleVersion; do # numbers only, so 0.8-beta1 is 0.8 here
+    plutil -replace $key -string "${STUDIO_VERSION%%-*}" "$APP/Contents/Info.plist"
+  done
+fi
 cp -R "$WORK"/app/* "$APP/Contents/MacOS"
 chmod +x "$APP/Contents/MacOS/SpectrumStudio"
 

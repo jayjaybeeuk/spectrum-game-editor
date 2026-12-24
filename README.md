@@ -47,6 +47,12 @@ The zip is the [official one](https://github.com/z00m128/sjasmplus/releases/tag/
 The "Windows package" and "macOS package" workflows on GitHub do the same, then try each result on a second machine.
 `SpectrumStudio.exe --build PROJECT.json FOLDER` (or `"Spectrum Studio.app/Contents/MacOS/SpectrumStudio" --build PROJECT.json FOLDER`) builds a game without opening the window, and writes `build.log` there.
 
+Each pull request merged into `main` gets the next version: 0.8.1 after 0.8.0. The "Release" workflow tags it, builds the apps
+for Windows, Apple silicon and Intel Macs, and puts them in a draft on the Releases page. To release one, go through
+[the release checks](docs/RELEASE-CHECK.md) with those files, then publish it.
+For a bigger step, push the tag yourself: `git tag v0.9 && git push origin v0.9`. Later merges carry on from there.
+A tag such as `v0.9-beta1` makes a pre-release, and the next merge after it is 0.9.0.
+
 ## Use
 
     . ./env.sh

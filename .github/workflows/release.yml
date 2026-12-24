@@ -1,0 +1,111 @@
+# Builds the Windows and macOS apps, tries each on a second machine, then puts them in a draft GitHub release.
+# Each merge into main gets the next version, 0.8.1 after 0.8.0, and a tag for it.
+# For a bigger step, push the tag yourself: git tag v0.9 && git push origin v0.9. Later merges carry on from there.
+# Nobody else sees a draft until you publish it.
+# By hand, or for a pull request that changes the packaging, it does everything but the tag and the release.
+name: Release
+on:
+  push:
+    branches: [main]
+    tags: ["v[0-9]*"]      # those pushed by people: GitHub does not start a workflow for the tags made below
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - .github/workflows/windows.yml
+      - .github/workflows/macos.yml
+      - packaging/**
+      - tools/package-*.sh
+      - tools/get-sjasmplus.sh
+      - tools/next-version.sh
+      - src/**/*.csproj
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.event_name == 'push' && github.sha || github.ref }}   # no merge waits for, or replaces, another
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.tagged.outputs.version || steps.merged.outputs.version }}
+    steps:
+      - id: tagged
+        if: github.ref_type == 'tag'
+        env: { TAG: "${{ github.ref_name }}" }
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?(-[0-9A-Za-z.]+)?$ ]] || { echo "::error::$TAG is not a version such as v0.8, v0.8.1 or v0.8-beta1"; exit 1; }
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with: { fetch-depth: 0 }
+      - id: merged
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          for _ in 1 2 3 4 5; do                    # another merge may take the version first
+            git fetch -q --tags origin
+            VERSION=$(tools/next-version.sh)
+            git tag "v$VERSION" 2>/dev/null || true # it is there already when this job is run again
+            if git push origin "refs/tags/v$VERSION"; then
+              echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+              echo "Version $VERSION" >> "$GITHUB_STEP_SUMMARY"
+              exit
+            fi
+            git tag -d "v$VERSION"
+            sleep 2
+          done
+          echo "::error::Could not tag this commit with a version"; exit 1
+
+  windows:
+    needs: version
+    uses: ./.github/workflows/windows.yml
+    with: { version: "${{ needs.version.outputs.version }}" }
+
+  macos:
+    needs: version
+    uses: ./.github/workflows/macos.yml
+    with: { version: "${{ needs.version.outputs.version }}" }
+
+  release:
+    needs: [version, windows, macos]
+    if: needs.version.outputs.version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: SpectrumStudio-*, path: downloaded }
+      - name: Gather the files
+        run: |
+          mkdir files
+          mv downloaded/SpectrumStudio-osx-arm64/*.zip "files/SpectrumStudio-$TAG-mac-apple-silicon.zip"
+          mv downloaded/SpectrumStudio-osx-x64/*.zip "files/SpectrumStudio-$TAG-mac-intel.zip"
+          mv downloaded/SpectrumStudio-win-x64 SpectrumStudio
+          zip -qr "files/SpectrumStudio-$TAG-windows.zip" SpectrumStudio
+          (cd files && sha256sum *.zip | tee SHA256SUMS.txt)
+      - name: Draft the release
+        run: |
+          cat > notes.md <<NOTES
+          | For | Download |
+          |---|---|
+          | Windows | \`SpectrumStudio-$TAG-windows.zip\` |
+          | Mac with Apple silicon (M1 or later) | \`SpectrumStudio-$TAG-mac-apple-silicon.zip\` |
+          | Mac with an Intel processor | \`SpectrumStudio-$TAG-mac-intel.zip\` |
+
+          Unzip it and read \`START-HERE.txt\`. The apps are not signed by Microsoft or Apple, so the first time you open one
+          you have to confirm it, and that file says how. Nothing else needs installing.
+          NOTES
+          case "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || true)" in
+            "") gh release create "$TAG" files/* --verify-tag --draft --title "Spectrum Studio ${TAG#v}" --notes-file notes.md --generate-notes $([[ "$TAG" == *-* ]] && echo --prerelease) ;;
+            true) gh release upload "$TAG" files/* --clobber ;;   # this job was run again
+            *) echo "::error::$TAG is already published, so its files were left alone. Use a new version."; exit 1 ;;
+          esac
+          gh release view "$TAG" --json url --jq .url | tee -a "$GITHUB_STEP_SUMMARY"

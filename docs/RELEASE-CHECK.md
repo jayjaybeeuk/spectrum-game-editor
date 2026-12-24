@@ -2,6 +2,7 @@
 
 Everything in `tools/verify.sh` runs on a simulated Spectrum. These are the checks that need a real machine.
 Fill in the results and keep them with the release.
+Each merge into `main` makes a draft release with the packages for sections 1 and 2. Check those files, then publish it.
 
 ## 1. A clean Windows PC
 

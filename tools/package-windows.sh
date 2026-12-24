@@ -3,6 +3,7 @@
 # usage: package-windows.sh [sjasmplus-1.24.1.win.zip]
 # The zip is the official one from https://github.com/z00m128/sjasmplus/releases/tag/v1.24.1
 # Without it the package lacks its assembler, and cannot build games until sjasmplus.exe is put beside the app.
+# STUDIO_VERSION=0.8 sets the version that the app says it is.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [ -d /opt/homebrew/opt/dotnet@10 ] && . ./env.sh       # only a Mac with Homebrew needs it
@@ -21,7 +22,7 @@ if [ $# -gt 0 ]; then
   unpack "$1" "$WORK/sjasmplus"
 fi
 
-dotnet publish src/Studio.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:DebugType=none -o "$WORK/app" -v q
+dotnet publish src/Studio.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:DebugType=none ${STUDIO_VERSION:+-p:Version="$STUDIO_VERSION"} -o "$WORK/app" -v q
 rm -rf "$OUT"                                   # only ever holds what this script puts there
 mkdir -p "$OUT/samples/music" "$OUT/licences" "$OUT/docs/images"
 cp "$WORK"/app/*.exe "$WORK"/app/*.dll "$OUT"   # leaves out the debug symbols
