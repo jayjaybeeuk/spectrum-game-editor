@@ -7,21 +7,41 @@ namespace Studio.App;
 /// <summary>What the mouse does on the map.</summary>
 public enum MapTool { Tiles, Blocks, Enemies, Start }
 
+/// <summary>Parts of a project that are compiled, checked and drawn separately.</summary>
+[Flags]
+public enum Parts
+{
+    Tiles = 1, Map = 2,
+    /// <summary>The player's start and the enemies.</summary>
+    Placing = 4,
+    Sprites = 8, Sound = 16, All = 31,
+}
+
 /// <summary>The open project, its undo history and its latest compile. Holds no UI types.</summary>
 public sealed class EditorSession
 {
     private const int UndoLimit = 200;
-    private readonly List<(string Project, int Level)> _undo = []; // and which level was being edited
-    private readonly Stack<(string Project, int Level)> _redo = new();
-    private string _saved;
+    private readonly List<State> _undo = [];
+    private readonly Stack<State> _redo = new();
+    private readonly Dictionary<GameLevel, IReadOnlyList<LevelProblem>> _checked = [];
+    private static int _lastNumber;
+    private readonly int[] _versions = new int[5]; // one for each of the Parts
+    private int _revision, _saved;
+    private (int Version, string Enemies) _measured;
+    private int _measuredBytes;
+
+    /// <param name="Level">The one that was being edited.</param>
+    /// <param name="Revision">Two states with the same number are the same.</param>
+    private sealed record State(string Project, int Level, int Revision);
 
     public EditorSession(GameProject project)
     {
         Project = project;
+        _saved = _revision = NextNumber();
+        MarkChanged(Parts.All);
         Compiled = LevelCompiler.Compile(project, Level);
         SpriteBytes = MeasureSprites();
         Problems = CheckLevels();
-        _saved = project.ToJson();
     }
 
     public event Action? Changed;
@@ -54,7 +74,19 @@ public sealed class EditorSession
     public List<SoundStep> Effect => Project.Effects[SelectedEffect];
     public bool CanUndo => _undo.Count > 0;
     public bool CanRedo => _redo.Count > 0;
-    public bool IsDirty => Project.ToJson() != _saved;
+    public bool IsDirty => _revision != _saved;
+
+    /// <summary>Goes up when any of these change, and is never the same for two sessions.</summary>
+    public int Version(Parts parts) => _versions.Where((_, i) => ((int)parts >> i & 1) != 0).Max();
+
+    private static int NextNumber() => Interlocked.Increment(ref _lastNumber);
+
+    private void MarkChanged(Parts parts)
+    {
+        var number = NextNumber();
+        for (var i = 0; i < _versions.Length; i++)
+            if (((int)parts >> i & 1) != 0) _versions[i] = number;
+    }
 
     public static EditorSession Open(string path) => new(GameProject.Load(path)) { Path = path };
 
@@ -62,7 +94,7 @@ public sealed class EditorSession
     {
         Project.Save(path);
         Path = path;
-        _saved = Project.ToJson();
+        _saved = _revision;
         Changed?.Invoke();
     }
 
@@ -76,7 +108,7 @@ public sealed class EditorSession
     {
         SelectedLevel = Math.Clamp(level, 0, Project.Levels.Count - 1);
         SelectedEnemy = 0;
-        Touch();
+        Update(Parts.Map | Parts.Placing);
     }
 
     /// <summary>Adds a level after this one, empty or a copy of it, and opens it.</summary>
@@ -114,15 +146,29 @@ public sealed class EditorSession
         });
     }
 
-    private int MeasureSprites() => SpriteCompiler.CompileShared(Project).Size + SpriteCompiler.CompileLevel(Project, Level, Compiled).Size;
+    /// <summary>Shifting every frame is slow, so it is done again only for different sprites.</summary>
+    private int MeasureSprites()
+    {
+        var changes = SpriteCompiler.ChangeBytes(Compiled);
+        var now = (Version(Parts.Sprites), string.Join(' ', Level.Enemies.Select(e => e.Sprite)));
+        if (_measured != now)
+        {
+            _measured = now;
+            _measuredBytes = SpriteCompiler.CompileShared(Project).Size + SpriteCompiler.CompileLevel(Project, Level, Compiled).Size - changes;
+        }
+        return _measuredBytes + changes;
+    }
 
     /// <summary>This level's problems first, then those of the others.</summary>
     private List<LevelProblem> CheckLevels() =>
     [
-        .. LevelChecker.Check(Project, Level),
+        .. Check(Level),
         .. Project.Levels.SelectMany((level, i) => i == SelectedLevel ? []
-            : LevelChecker.Check(Project, level).Select(p => p with { Message = $"Level {i + 1}: {p.Message}" })),
+            : Check(level).Select(p => p with { Message = $"Level {i + 1}: {p.Message}" })),
     ];
+
+    private IReadOnlyList<LevelProblem> Check(GameLevel level) =>
+        _checked.TryGetValue(level, out var known) ? known : _checked[level] = LevelChecker.Check(Project, level);
 
     public void SelectTool(MapTool tool)
     {
@@ -152,7 +198,7 @@ public sealed class EditorSession
         {
             if (steps < Effect.Count) Effect.RemoveRange(steps, Effect.Count - steps);
             while (Effect.Count < steps) Effect.Add(Effect.Count > 0 ? Effect[^1] : new SoundStep(250, 12, 0));
-        });
+        }, Parts.Sound);
     }
 
     public void AddBlock() => Edit(() =>
@@ -181,7 +227,7 @@ public sealed class EditorSession
             Level.Map[c, r] = block.Tiles[i];
             changed = true;
         }
-        if (changed) Touch();
+        if (changed) Touch(Parts.Map);
     }
 
     public void SelectEnemySprite(int sprite)
@@ -219,7 +265,7 @@ public sealed class EditorSession
             var patrol = Project.Sprites[EnemySprite].Role == SpriteRole.Boss ? 12 : 3;
             Level.Enemies.Add(new EnemySpawn(EnemySprite, at, patrol, patrol));
             SelectedEnemy = Level.Enemies.Count - 1;
-        });
+        }, Parts.Placing);
         return true;
     }
 
@@ -228,12 +274,12 @@ public sealed class EditorSession
     {
         if (Enemy is not { } enemy || change(enemy) is not { } changed || changed == enemy) return;
         Level.Enemies[SelectedEnemy] = changed;
-        TouchSprites();
+        Touch(Parts.Placing);
     }
 
     public void DeleteEnemy()
     {
-        if (Enemy is not null) EditSprites(() => Level.Enemies.RemoveAt(SelectedEnemy));
+        if (Enemy is not null) Edit(() => Level.Enemies.RemoveAt(SelectedEnemy), Parts.Placing);
     }
 
     /// <summary>Call BeginEdit first.</summary>
@@ -241,7 +287,7 @@ public sealed class EditorSession
     {
         if (Level.Start == at) return;
         Level.Start = at;
-        TouchSprites();
+        Touch(Parts.Placing);
     }
 
     private void KeepLevelSelectionValid()
@@ -255,27 +301,45 @@ public sealed class EditorSession
     /// <summary>Call once before a change; a whole mouse stroke then undoes in one step.</summary>
     public void BeginEdit()
     {
+        if (_undo.Count > 0 && _undo[^1].Revision == _revision) return;
         var state = Project.ToJson();
         if (_undo.Count > 0 && _undo[^1].Project == state) return;
-        _undo.Add((state, SelectedLevel));
+        _undo.Add(new(state, SelectedLevel, _revision));
         if (_undo.Count > UndoLimit) _undo.RemoveAt(0);
         _redo.Clear();
     }
 
-    public void Touch()
+    /// <summary>Call after changing the project, saying which parts so that only what depends on them is worked out again.</summary>
+    public void Touch(Parts parts = Parts.All)
     {
-        Compiled = LevelCompiler.Compile(Project, Level);
-        TouchSprites();
+        _revision = NextNumber();
+        Update(parts);
     }
 
-    public void TouchSprites()
+    private void Update(Parts parts)
     {
+        MarkChanged(parts);
+        if ((parts & (Parts.Tiles | Parts.Map)) != 0) Compiled = LevelCompiler.Compile(Project, Level);
         KeepSpriteSelectionValid();
         KeepLevelSelectionValid();
-        Problems = CheckLevels();
-        SpriteBytes = MeasureSprites();
+        if ((parts & (Parts.Tiles | Parts.Sprites)) != 0) _checked.Clear(); // every level uses these
+        else if ((parts & (Parts.Map | Parts.Placing)) != 0) _checked.Remove(Level);
+        if (parts != Parts.Sound) (Problems, SpriteBytes) = (CheckLevels(), MeasureSprites());
         Changed?.Invoke();
     }
+
+    /// <summary>A tile cannot vanish both when it is taken and when it is stood on.</summary>
+    public void SetPickup(Pickup pickup) => Edit(() =>
+    {
+        Tile.Pickup = pickup;
+        if (pickup != Pickup.None) Tile.Flags &= ~TileFlags.Crumble;
+    }, Parts.Tiles);
+
+    public void SetFlag(TileFlags flag, bool on) => Edit(() =>
+    {
+        Tile.Flags = on ? Tile.Flags | flag : Tile.Flags & ~flag;
+        if (on && flag == TileFlags.Crumble) Tile.Pickup = Pickup.None;
+    }, Parts.Tiles);
 
     private void KeepSpriteSelectionValid()
     {
@@ -317,9 +381,10 @@ public sealed class EditorSession
     {
         if (Sprite is not { } sprite) return;
         var gone = SelectedSprite;
-        EditSprites(() =>
+        Edit(() =>
         {
             Project.Sprites.Remove(sprite);
+            if (EnemySprite > gone) EnemySprite--;
             foreach (var enemies in Project.Levels.Select(l => l.Enemies))
             {
                 enemies.RemoveAll(e => e.Sprite == gone);
@@ -385,27 +450,26 @@ public sealed class EditorSession
         });
     }
 
-    public void EditSprites(Action change)
-    {
-        BeginEdit();
-        change();
-        TouchSprites();
-    }
+    public void EditSprites(Action change) => Edit(change, Parts.Sprites);
 
-    public void Edit(Action change)
+    public void Edit(Action change, Parts parts = Parts.All)
     {
         BeginEdit();
         change();
-        Touch();
+        Touch(parts);
     }
 
     public void Undo()
     {
         var current = Project.ToJson();
         // A click that changed nothing leaves an identical state behind; skip over it.
-        while (_undo.Count > 0 && _undo[^1].Project == current) _undo.RemoveAt(_undo.Count - 1);
+        while (_undo.Count > 0 && _undo[^1].Project == current)
+        {
+            _revision = _undo[^1].Revision;
+            _undo.RemoveAt(_undo.Count - 1);
+        }
         if (_undo.Count == 0) { Changed?.Invoke(); return; }
-        _redo.Push((current, SelectedLevel));
+        _redo.Push(new(current, SelectedLevel, _revision));
         var state = _undo[^1];
         _undo.RemoveAt(_undo.Count - 1);
         Restore(state);
@@ -414,16 +478,17 @@ public sealed class EditorSession
     public void Redo()
     {
         if (!_redo.TryPop(out var state)) return;
-        _undo.Add((Project.ToJson(), SelectedLevel));
+        _undo.Add(new(Project.ToJson(), SelectedLevel, _revision));
         Restore(state);
     }
 
-    private void Restore((string Project, int Level) state)
+    private void Restore(State state)
     {
         Project = GameProject.FromJson(state.Project);
+        _revision = state.Revision;
         SelectedLevel = Math.Min(state.Level, Project.Levels.Count - 1);
         SelectedTile = Math.Min(SelectedTile, Project.Tiles.Count - 1);
-        Touch();
+        Update(Parts.All);
     }
 
     public void AddTile(bool copySelected)

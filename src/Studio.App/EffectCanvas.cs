@@ -72,11 +72,13 @@ public sealed class EffectCanvas : SessionCanvas
         if (lane < 0 || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || Steps is not { Count: > 0 }) return;
         (_lane, _last) = (lane, at);
         Session!.BeginEdit();
+        e.Pointer.Capture(this);
         Apply(at);
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) _lane = -1; // it was let go where we could not see
         if (_lane >= 0) Apply(e.GetPosition(this));
     }
 
@@ -101,6 +103,6 @@ public sealed class EffectCanvas : SessionCanvas
             changed |= step != steps[i];
             steps[i] = step;
         }
-        if (changed) Session!.Touch();
+        if (changed) Session!.Touch(Parts.Sound);
     }
 }

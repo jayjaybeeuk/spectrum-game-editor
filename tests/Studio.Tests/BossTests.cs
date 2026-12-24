@@ -78,6 +78,34 @@ public class BossTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Without_a_crouch_the_first_frame_has_to_duck(bool emptied)
+    {
+        var (project, level, _) = Arena();
+        var player = project.Sprites[0];
+        var crouch = player.Animations.Single(a => a.Name == SpriteAnimation.Crouch);
+        if (emptied) crouch.Steps.Clear(); else player.Animations.Remove(crouch);
+        Assert.Contains(LevelChecker.Check(project, level), p => p.Message.Contains("Crouching"));
+        player.Frames[0].Hurtbox = new Box(5, 10, 12, 14);
+        Assert.DoesNotContain(LevelChecker.Check(project, level), p => p.Message.Contains("Crouching"));
+    }
+
+    [Fact]
+    public void Without_a_player_there_is_no_boss_either()
+    {
+        var (project, level, _) = Arena();
+        project.Sprites.RemoveAll(s => s.Role == SpriteRole.Player);
+        foreach (var l in project.Levels)
+            for (var i = 0; i < l.Enemies.Count; i++) l.Enemies[i] = l.Enemies[i] with { Sprite = l.Enemies[i].Sprite - 1 };
+        Assert.NotNull(SpriteCompiler.BossOf(project, level));
+        var data = Compile(project, level).Data;
+        var boss = EngineFormat.LevelInfoAddress + EngineFormat.LevelInfo.TakeWhile(f => f.Name != "BOSS").Sum(f => f.Size);
+        Assert.Equal(0, data.From(boss, 1)[0]);
+        Assert.DoesNotContain(data.Labels.Keys, l => l.StartsWith("enemy"));
+    }
+
+    [Theory]
     [InlineData("\"role\": \"Boss\"", "\"role\": \"Enemy\"")]
     [InlineData("\"role\": \"Shot\"", "\"role\": \"Boss\"")]
     [InlineData("\"role\": \"Shot\"", "\"role\": \"Wizard\"")]

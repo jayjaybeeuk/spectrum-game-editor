@@ -1,13 +1,14 @@
 #!/bin/bash
 # Checks the built engine on a simulated 48K and 128K: tape loading, tearing, colours,
 # sprites at every height, interrupt safety, loading levels from good and bad tapes, and that the checker still notices a deliberately broken engine.
-# Needs: python3 -m venv .toolchain/py && .toolchain/py/bin/pip install skoolkit pillow
+# Needs: python3 -m venv .toolchain/py && .toolchain/py/bin/pip install -r tools/requirements.txt
 cd "$(dirname "$0")/.." && . ./env.sh
 PY=.toolchain/py/bin; ASM=$PWD/.toolchain/sjasmplus-src/sjasmplus
 ROOM=tests/data/stress-room.json; B=build/stress          # dense scenery, no sprites
 CAST=tests/data/stress-sprites.json; C=build/sprites       # the same with solid noise sprites
 GAME=samples/test-room.json; G=build                       # the demo game
 MAZE=tests/data/physics-maze.json; Z=build/maze            # random terrain for the player's movement
+EDGE=build/edge.json; E=build/edge                         # the same, with an enemy at the left edge of level 1
 K=build/boss                                               # the same, starting at the boss
 OUT=$(mktemp -d)
 dotnet build src/Studio.Cli -v q >/dev/null || exit 1
@@ -26,6 +27,12 @@ for s in d["sprites"]:
         s["frames"].append(s["frames"][0] | {"pixels": ["".join(rng.choice(".#o") for _ in row) for row in s["frames"][0]["pixels"]]})
         s["animations"][0]["steps"] += " 2x1"
 json.dump(d, open("build/big.json", "w"))
+P
+python3 - <<'P' && $STUDIO build $EDGE $E || exit 1
+import json
+d = json.load(open("samples/test-room.json"))
+d["levels"][0] |= {"start": [4, 10], "enemies": [{"sprite": 2, "column": c, "row": 10, "left": 0, "right": 0} for c in (0, 90, 100)]}
+json.dump(d, open("build/edge.json", "w"))
 P
 # Run something beside the rest, without starting more at once than the computer has processors for.
 MOST=$(( $(getconf _NPROCESSORS_ONLN) - 1 ))
@@ -51,6 +58,7 @@ broken() { # label, perl edit
     isr-data) expect 1 broken-isr-data $PY/python tools/verify_interrupts.py $d/game.sym $d/game.sna sprites 1/8;;
     top-colours) expect 1 broken-$1 $PY/python tools/verify_scroll.py $GAME $d/game.sym $d/game128.sna --route "$OUT/route.txt" --steps 200;;
     load-*) expect 1 broken-$1 $PY/python tools/verify_loading.py $d 128 $G/tap128.z80 good;;
+    hit-left) expect 1 broken-$1 $PY/python tools/verify_player.py $EDGE $d/game.sym $d/game.sna edge;;
     hit-*) expect 1 broken-$1 $PY/python tools/verify_player.py $GAME $d/game.sym $d/game.sna random 1 3000;;
     boss-*) expect 1 broken-$1 $PY/python tools/verify_player.py $GAME $d/game.sym $d/game.sna random 1 3000;;
     ay-*) expect 1 broken-$1 $PY/python tools/verify_sound.py $GAME $d/game.sym $d/game128.sna game "$OUT/fight.txt";;
@@ -79,6 +87,7 @@ go rules game-can-be-completed $GAME $G/game.sym $G/game.sna solve "$OUT/route.t
 go rules game-can-be-fought-through $GAME $G/game.sym $G/game128.sna fight "$OUT/fight.txt"
 go rules new-game-after-losing-on-level-2 $GAME $G/game.sym $G/game.sna again "$OUT/again.txt"
 go rules game-over $GAME $G/game.sym $G/game.sna lose "$OUT/lose.txt"
+go rules enemy-at-the-left-edge $EDGE $E/game.sym $E/game.sna edge
 go rules mouse-made-level-can-be-completed $MADE $D/game.sym $D/game.sna solve "$OUT/made.txt"
 for n in 1 2 3 4 5 6; do go rules rules-maze-$n $MAZE $Z/game.sym $Z/game.sna random $n 4000 "$OUT/maze$n.txt"; done
 for n in 1 2 3 4; do go rules rules-demo-$n $GAME $G/game.sym $G/game.sna random $n 3000; done
@@ -156,6 +165,7 @@ go broken move-width 's/BODY_RIGHT  EQU 17/BODY_RIGHT EQU 15/' $Z
 go broken move-jump 's/DB -6, -6, -5/DB -6, -6, -6/' $Z
 go broken move-ladder 's/    cpl\n    and IS_LADDER\n/    and IS_LADDER\n/' $Z
 go broken hit-edge 's/jr z, .none  /ret z  /' $G
+go broken hit-left 's/    ld a, h\n    or a\n    jp m, \.starts_left[^\n]*/    jr c, .starts_left\n    ld a, h\n    or a/' $E
 go broken move-hazard 's/HAZARD_DAMAGE   EQU 2/HAZARD_DAMAGE EQU 1/' $Z
 go broken hit-twice 's/HIT_STEPS   EQU 16/HIT_STEPS EQU 4/' $G
 go broken move-crumble 's/CRUMBLE_STEPS       EQU 12/CRUMBLE_STEPS EQU 13/' $Z

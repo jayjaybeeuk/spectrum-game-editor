@@ -78,7 +78,7 @@ public partial class MainWindow : Window
         PickupBox.ItemsSource = Enum.GetValues<Pickup>();
         PickupBox.SelectionChanged += (_, _) =>
         {
-            if (!_refreshing && PickupBox.SelectedItem is Pickup pickup && pickup != Session.Tile.Pickup) Session.Edit(() => Session.Tile.Pickup = pickup);
+            if (!_refreshing && PickupBox.SelectedItem is Pickup pickup && pickup != Session.Tile.Pickup) Session.SetPickup(pickup);
         };
         foreach (var flag in Enum.GetValues<TileFlags>().Where(f => f != TileFlags.None))
         {
@@ -86,8 +86,7 @@ public partial class MainWindow : Window
             var box = new CheckBox { Content = new TextBlock { Text = flag.ToString(), Foreground = colour }, Width = 88 };
             box.IsCheckedChanged += (_, _) =>
             {
-                if (_refreshing) return;
-                Session.Edit(() => Session.Tile.Flags = box.IsChecked == true ? Session.Tile.Flags | flag : Session.Tile.Flags & ~flag);
+                if (!_refreshing) Session.SetFlag(flag, box.IsChecked == true);
             };
             _flags.Add((flag, box));
             FlagBoxes.Children.Add(box);
@@ -351,9 +350,21 @@ public partial class MainWindow : Window
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Choose your Spectrum emulator" });
         if (files.FirstOrDefault()?.TryGetLocalPath() is not { } path) return false;
-        Emulator.Path = path;
-        Log.Text = $"Emulator set to {path}";
+        UseEmulator(path);
         return true;
+    }
+
+    public void UseEmulator(string path)
+    {
+        try
+        {
+            Emulator.Path = path;
+            Log.Text = $"Emulator set to {path}";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Text = $"Emulator set to {path} until you close the studio. The choice could not be saved: {e.Message}";
+        }
     }
 
     /// <summary>Returns true when it is safe to replace the open project.</summary>

@@ -9,6 +9,7 @@ cd "$(dirname "$0")/.."
 SJASMPLUS_SHA256=00e8daabdc27903229d9cfe894e3efed371190cbf0348de0553ba291fdbcc2e4
 OUT=dist/SpectrumStudio
 WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
 sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
 unpack() { # zip, folder. Git Bash on Windows has no unzip, but Windows has its own tar, which reads zips
   mkdir -p "$2"

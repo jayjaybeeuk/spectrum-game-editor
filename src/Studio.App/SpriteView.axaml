@@ -19,7 +19,7 @@
               <NumericUpDown x:Name="OffsetX" Minimum="-24" Maximum="24" Increment="2" FormatString="0" />
             </StackPanel>
             <StackPanel x:Name="OffsetYPanel" Spacing="4">
-              <TextBlock x:Name="OffsetYLabel" />
+              <TextBlock Text="Distance below player's head" />
               <NumericUpDown x:Name="OffsetY" Minimum="0" Maximum="72" Increment="1" FormatString="0" />
             </StackPanel>
             <StackPanel x:Name="EnemyPanel" Spacing="4">

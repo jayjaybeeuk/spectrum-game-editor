@@ -33,7 +33,9 @@ public static class LevelChecker
             if (level.Enemies.Count > 1) problems.Add(new("A boss needs the level to itself. Remove the other enemies.", true));
             if (!project.Sprites.Any(s => s.Role == SpriteRole.Shot)) problems.Add(new("A boss needs a Shot sprite to throw. Add one on the Sprites tab.", true));
             if (hasExit) problems.Add(new("The level has an Exit as well as a boss, so the player can leave without a fight."));
-            if (player.Animations.Find(a => a.Name == SpriteAnimation.Crouch)?.Steps.Any(s => SpriteCompiler.Body(player.Frames[s.Frame]).Y < Sprite.HighShotClears) ?? true)
+            var crouch = player.Animations.Find(a => a.Name == SpriteAnimation.Crouch)?.Steps is { Count: > 0 } steps
+                ? steps.Select(s => s.Frame) : [0]; // what is shown without one
+            if (crouch.Any(f => SpriteCompiler.Body(player.Frames[f]).Y < Sprite.HighShotClears))
                 problems.Add(new($"Crouching does not duck under high shots. The body box of every crouch frame should start at least {Sprite.HighShotClears} pixels down."));
         }
         else if (!hasExit) problems.Add(new("The level has no Exit tile, so it cannot be completed."));
@@ -53,6 +55,8 @@ public static class LevelChecker
                      ("crumbling tiles", cells.Count(c => c.Tile.Pickup == Pickup.None), EngineFormat.MaxCrumbling),
                  })
             if (count > most) problems.Add(new($"The level has {count} {name}. The most is {most}.", true));
+        foreach (var tile in cells.Select(c => c.Tile).Where(t => t.Pickup != Pickup.None && t.Flags.HasFlag(TileFlags.Crumble)).Distinct())
+            problems.Add(new($"Tile '{tile.Name}' is both a pickup and a crumbling tile. It can only be one of them.", true));
         // Pickups stay taken after losing a life but crumbled tiles come back, so they cannot share a pair.
         foreach (var c in cells.Where(c => c.Column + 1 < map.Columns && tiles[map[c.Column + 1, c.Row]] is { IsRemovable: true } next
                                            && next.Pickup == Pickup.None != (c.Tile.Pickup == Pickup.None)))

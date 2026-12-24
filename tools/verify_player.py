@@ -5,6 +5,7 @@ usage: verify_player.py PROJECT.json GAME.sym GAME.sna random SEED STEPS [KEYS.t
        verify_player.py PROJECT.json GAME.sym GAME.sna solve [KEYS.txt]   find a way to the exit and play it
        verify_player.py PROJECT.json GAME.sym GAME.sna fight [KEYS.txt]   the same, fighting on the way
        verify_player.py PROJECT.json GAME.sym GAME.sna lose [KEYS.txt]    walk right until the game is over
+       verify_player.py PROJECT.json GAME.sym GAME.sna edge [KEYS.txt]    beat an enemy at the level's left edge
        verify_player.py PROJECT.json GAME.sym GAME.sna again [KEYS.txt]   lose on the second level, then start a new game"""
 import os
 import random
@@ -18,6 +19,7 @@ from zx import NEXT_LEVEL, Machine, Tape, read_symbols, to_main_loop, word
 from player_model import AIR, COMPLETE, DOWN, GAME_OVER, L, PAUSE, PLAYING, R, SLASH, SLASHING, UP, Level
 
 SLOT = 10
+EDGE = 12       # a sword held to the left from here starts outside the level
 
 
 class Engine:
@@ -126,6 +128,14 @@ def main():
             s = level.step(s, R)
             keys.append(R)
         keys += [0] * 20
+    elif what == "edge":
+        s, keys, beaten = level.start, [], False
+        while len(keys) < 400 and not beaten:
+            keys.append(L if s.x > EDGE else SLASH if len(keys) % 20 == 0 else 0)
+            s = level.step(s, keys[-1])
+            beaten = s.x <= EDGE and "beaten" in s.status
+        if not beaten or s.lives < 3:
+            sys.exit("FAIL no enemy can be beaten at the left edge")
     elif what == "again":
         keys, s = level.fight_through()
         keys += [0] * PAUSE + [SLASH]

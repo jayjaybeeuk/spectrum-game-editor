@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Studio.Core;
 using Studio.Core.Build;
 using Studio.Core.Model;
@@ -12,7 +13,7 @@ public partial class SoundView : UserControl
     private static readonly FilePickerFileType MusicType = new("Sound chip music") { Patterns = ["*.ym", "*.psg"] };
     private EditorSession? _session;
     private bool _refreshing;
-    private string? _measured;
+    private int _measured;
     private List<Tune> _tunes = [];
 
     public SoundView()
@@ -40,6 +41,7 @@ public partial class SoundView : UserControl
         PlayEffect.Click += (_, _) => Play(_ => Session!.Effect is { Count: > 0 } e ? SoundPreview.ForAy(e) : null);
         PlayEffectBeeper.Click += (_, _) => Play(_ => Session!.Effect is { Count: > 0 } e ? SoundPreview.ForBeeper(e) : null);
         StopButton.Click += (_, _) => Player.Stop();
+        AttachedToVisualTree += (_, _) => Refresh();
         DetachedFromVisualTree += (_, _) => Player.Stop(); // on leaving the tab or closing the window
     }
 
@@ -98,7 +100,7 @@ public partial class SoundView : UserControl
 
     private void Refresh()
     {
-        if (Session is not { } session) return;
+        if (Session is not { } session || !this.IsAttachedToVisualTree()) return; // on another tab
         _refreshing = true;
         var project = session.Project;
         TitleText.Text = Describe(project.TitleTune);
@@ -119,12 +121,9 @@ public partial class SoundView : UserControl
         LengthText.Text = $"{session.Effect.Count / 25.0:0.00} seconds";
         PlayEffect.IsEnabled = PlayEffectBeeper.IsEnabled = session.Effect.Count > 0;
 
-        // Packing a long tune takes a moment, so do it only when a sound has changed.
-        var now = string.Join('|', [.. _tunes.Prepend(project.TitleTune).Select(t => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(t).ToString()),
-            .. project.Effects.Values.Select(e => string.Join(' ', e))]);
-        if (_measured != now)
+        if (_measured != session.Version(Parts.Sound))
         {
-            _measured = now;
+            _measured = session.Version(Parts.Sound);
             var sound = SoundCompiler.Compile(project);
             SizeText.Text = string.Join('\n', sound.Problem is { } problem ? [.. sound.Messages, problem] : sound.Messages);
             SizeText.Foreground = sound.Problem is null ? Avalonia.Media.Brushes.LightGray : Avalonia.Media.Brushes.OrangeRed;

@@ -213,6 +213,18 @@ public class SoundTests
     }
 
     [Fact]
+    public void A_packed_tune_can_be_put_anywhere()
+    {
+        var tune = DemoProject.Create().TitleTune!;
+        var (low, high) = (SoundCompiler.Pack(tune, 0xC000), SoundCompiler.Pack(tune, 0xC123));
+        Assert.Equal(SoundCompiler.PackedSize(tune), low.Length);
+        int Loop(byte[] packed) => packed[^2] | packed[^1] << 8;
+        Assert.Equal(0x123, Loop(high) - Loop(low));
+        Array.Clear(low); // the caller's own copy
+        Assert.Equal(high, SoundCompiler.Pack(tune, 0xC123));
+    }
+
+    [Fact]
     public void Sound_survives_a_save_and_older_files_are_silent()
     {
         var project = DemoProject.Create();

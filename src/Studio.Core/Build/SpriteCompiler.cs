@@ -66,6 +66,9 @@ public static class SpriteCompiler
         }
     }
 
+    /// <summary>What a level's vanishing tiles add to its size.</summary>
+    public static int ChangeBytes(CompiledLevel tiles) => 3 * (tiles.LeftRemoved.Count + tiles.RightRemoved.Count);
+
     /// <summary>Only the enemies that are placed in the level take up its memory.</summary>
     public static LevelSprites CompileLevel(GameProject project, GameLevel level, CompiledLevel tiles, int tune = 0)
     {
@@ -99,7 +102,7 @@ public static class SpriteCompiler
             Set(list, data.Here);
             foreach (var change in changes) data.Bytes(change.From, change.To, (int)change.Pickup);
         }
-        if (BossOf(project, level) is { } big && project.Sprites.FindIndex(s => s.Role == SpriteRole.Shot) is >= 0 and var shot)
+        if (player is not null && BossOf(project, level) is { } big && project.Sprites.FindIndex(s => s.Role == SpriteRole.Shot) is >= 0 and var shot)
         {
             var (i, boss) = (big.Sprite, project.Sprites[big.Sprite]);
             if (project.Sprites.Count(s => s.Role == SpriteRole.Shot) > 1) messages.Add($"Only the first Shot sprite is used: '{project.Sprites[shot].Name}'");

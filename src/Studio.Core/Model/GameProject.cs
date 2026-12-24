@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -90,15 +91,15 @@ public sealed class GameProject
             throw new InvalidDataException($"A project needs between 1 and {MaxTiles} tiles.");
 
         var project = new GameProject { Name = file.Name ?? "Untitled" };
-        foreach (var t in file.Tiles)
+        foreach (var t in All(file.Tiles, "tiles"))
         {
-            if (t.Pixels is null || t.Pixels.Length != Tile.Size || t.Pixels.Any(p => p.Length != Tile.Size))
+            if (t.Pixels is null || t.Pixels.Length != Tile.Size || t.Pixels.Any(p => p?.Length != Tile.Size))
                 throw new InvalidDataException($"Tile '{t.Name}' is not 8x8.");
             var tile = new Tile
             {
-                Name = t.Name,
+                Name = t.Name ?? "",
                 Attribute = new ZxAttribute(t.Ink, t.Paper, t.Bright),
-                Flags = Enum.Parse<TileFlags>(t.Flags),
+                Flags = Need(t.Flags, $"The behaviour of tile '{t.Name}'").Split(',').Aggregate(TileFlags.None, (all, name) => all | ReadName<TileFlags>(name.Trim())),
                 Pickup = ReadName<Pickup>(t.Pickup ?? nameof(Pickup.None)),
             };
             for (var y = 0; y < Tile.Size; y++)
@@ -106,14 +107,14 @@ public sealed class GameProject
                     tile[x, y] = t.Pixels[y][x] == '#';
             project.Tiles.Add(tile);
         }
-        foreach (var sprite in file.Sprites ?? []) project.Sprites.Add(ReadSprite(sprite));
+        foreach (var sprite in All(file.Sprites, "sprites")) project.Sprites.Add(ReadSprite(sprite));
         ReadBlocks(project, file.Blocks);
-        var tunes = (file.Version < 6 ? file.LevelTune is null ? [] : [file.LevelTune] : file.Tunes ?? []).Select(t => FromFile(t)!).ToList();
-        var levels = file.Version < 6 ? [new LevelFile("", file.Start, file.Enemies, tunes.Count > 0 ? 0 : null, file.Map)] : file.Levels ?? [];
+        var tunes = (file.Version < 6 ? file.LevelTune is null ? [] : [file.LevelTune] : All(file.Tunes, "tunes")).Select(t => FromFile(t)!).ToList();
+        var levels = file.Version < 6 ? [new LevelFile("", file.Start, file.Enemies, tunes.Count > 0 ? 0 : null, file.Map)] : All(file.Levels, "levels");
         if (levels.Length is 0 or > MaxLevels) throw new InvalidDataException($"A project needs between 1 and {MaxLevels} levels.");
         foreach (var level in levels) project.Levels.Add(ReadLevel(project, level, tunes));
         foreach (var (name, steps) in file.Effects ?? [])
-            project.Effects[ReadName<SoundEvent>(name)].AddRange(steps.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(SoundStep.Parse));
+            project.Effects[ReadName<SoundEvent>(name)].AddRange(Need(steps, $"The sound effect {name}").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(SoundStep.Parse));
         if (project.Effects.Values.Any(e => e.Count > SoundStep.MaxSteps))
             throw new InvalidDataException($"A sound effect can have at most {SoundStep.MaxSteps} steps.");
         project.TitleTune = FromFile(file.TitleTune);
@@ -138,23 +139,23 @@ public sealed class GameProject
         if (file is null) return null;
         try
         {
-            using var deflate = new System.IO.Compression.DeflateStream(new MemoryStream(Convert.FromBase64String(file.Data)),
+            using var deflate = new System.IO.Compression.DeflateStream(new MemoryStream(Convert.FromBase64String(Need(file.Data, $"The music of '{file.Name}'"))),
                 System.IO.Compression.CompressionMode.Decompress);
             // Read no more than a tune can hold, whatever the file claims.
             var registers = new byte[Tune.MaxFrames * Tune.RegisterCount + 1];
             var length = deflate.ReadAtLeast(registers, registers.Length, throwOnEndOfStream: false);
-            return new Tune(file.Name, registers[..length], file.Loop) { Stored = file.Data };
+            return new Tune(file.Name ?? "", registers[..length], file.Loop) { Stored = file.Data };
         }
         catch (FormatException) { throw new InvalidDataException($"The tune '{file.Name}' is damaged."); }
     }
 
     private static void ReadBlocks(GameProject project, BlockFile[]? blocks)
     {
-        foreach (var b in blocks ?? [])
+        foreach (var b in All(blocks, "blocks"))
         {
             if (b.Tiles is not { Length: Block.Size * Block.Size } || b.Tiles.Any(t => t < 0 || t >= project.Tiles.Count))
                 throw new InvalidDataException($"Block '{b.Name}' needs four tiles that exist.");
-            var block = new Block { Name = b.Name };
+            var block = new Block { Name = b.Name ?? "" };
             for (var i = 0; i < b.Tiles.Length; i++) block.Tiles[i] = (byte)b.Tiles[i];
             project.Blocks.Add(block);
         }
@@ -162,13 +163,14 @@ public sealed class GameProject
 
     private static GameLevel ReadLevel(GameProject project, LevelFile file, List<Tune> tunes)
     {
-        if (file.Map is null || file.Map.Length != TileMap.Rows || file.Map.Any(r => r.Length != file.Map[0].Length || r.Length % 2 != 0))
+        if (file.Map is null || file.Map.Length != TileMap.Rows || file.Map.Any(r => r is null || r.Length != file.Map[0].Length || r.Length % 2 != 0))
             throw new InvalidDataException($"The map must have {TileMap.Rows} rows of equal length.");
         var level = new GameLevel { Name = file.Name ?? "", Map = new TileMap(file.Map[0].Length / 2) };
         for (var r = 0; r < TileMap.Rows; r++)
             for (var c = 0; c < level.Map.Columns; c++)
             {
-                var id = Convert.ToByte(file.Map[r].Substring(c * 2, 2), 16);
+                if (!byte.TryParse(file.Map[r].AsSpan(c * 2, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var id))
+                    throw new InvalidDataException($"The map has '{file.Map[r].Substring(c * 2, 2)}' at column {c}, row {r}, which is not a tile number.");
                 if (id >= project.Tiles.Count) throw new InvalidDataException($"The map uses tile {id}, which does not exist.");
                 level.Map[c, r] = id;
             }
@@ -179,7 +181,7 @@ public sealed class GameProject
         if (file.Start is not null)
             level.Start = file.Start is [var column, var row]
                 ? InMap(column, row, "The player start") : throw new InvalidDataException("The player start needs a column and a row.");
-        foreach (var e in file.Enemies ?? [])
+        foreach (var e in All(file.Enemies, "enemies"))
         {
             if (e.Sprite < 0 || e.Sprite >= project.Sprites.Count || !project.Sprites[e.Sprite].IsFoe)
                 throw new InvalidDataException($"An enemy uses sprite {e.Sprite}, which is not an enemy sprite.");
@@ -191,19 +193,27 @@ public sealed class GameProject
         return level;
     }
 
-    private static T ReadName<T>(string name) where T : struct, Enum =>
-        Enum.TryParse<T>(name, out var value) && Enum.IsDefined(value)
-            ? value : throw new InvalidDataException($"'{name}' is not a known {typeof(T).Name}.");
+    /// <summary>Only a name will do: Enum.Parse also takes numbers, even ones that mean nothing.</summary>
+    private static T ReadName<T>(string? name) where T : struct, Enum =>
+        Enum.GetNames<T>().Contains(name) ? Enum.Parse<T>(name!) : throw new InvalidDataException($"'{name}' is not a known {typeof(T).Name}.");
+
+    private static T Need<T>(T? value, string what) where T : class => value ?? throw new InvalidDataException($"{what} is missing.");
+
+    /// <summary>A list that was left out is empty, but one with a gap in it is a mistake.</summary>
+    private static T[] All<T>(T?[]? list, string what) where T : class =>
+        list is null ? [] : list.Contains(null) ? throw new InvalidDataException($"The list of {what} has an empty entry.") : [.. list.OfType<T>()];
 
     private static Sprite ReadSprite(SpriteFile file)
     {
         var sprite = new Sprite(file.Width, file.Height)
         {
-            Name = file.Name, Role = ReadName<SpriteRole>(file.Role), Outline = file.Outline,
+            Name = file.Name ?? "", Role = ReadName<SpriteRole>(file.Role), Outline = file.Outline,
             OffsetX = file.OffsetX, OffsetY = file.OffsetY,
         };
         if ((sprite.Role == SpriteRole.Boss) != (sprite.Height == Sprite.BossHeight) || (sprite.Role == SpriteRole.Shot) != ((sprite.Width, sprite.Height) == (16, 8)))
             throw new InvalidDataException($"The {sprite.Role} sprite '{file.Name}' cannot be {file.Width}x{file.Height}.");
+        if (sprite.Role == SpriteRole.Player && (sprite.Width, sprite.Height) != (24, 24))
+            throw new InvalidDataException($"The player '{file.Name}' has to be 24x24, not {file.Width}x{file.Height}.");
         if (file.Enemy is { } foe)
         {
             if (foe.Health < 1 || foe.Health > sprite.MostHealth || foe.Damage is < 0 or > Sprite.MaxDamage
@@ -214,20 +224,20 @@ public sealed class GameProject
         }
         if (file.Frames is null || file.Frames.Length is 0 or > Sprite.MaxFrames)
             throw new InvalidDataException($"Sprite '{file.Name}' needs between 1 and {Sprite.MaxFrames} frames.");
-        foreach (var f in file.Frames)
+        foreach (var f in All(file.Frames, "frames"))
         {
-            if (f.Pixels is null || f.Pixels.Length != file.Height || f.Pixels.Any(p => p.Length != file.Width))
+            if (f.Pixels is null || f.Pixels.Length != file.Height || f.Pixels.Any(p => p?.Length != file.Width))
                 throw new InvalidDataException($"Sprite '{file.Name}' has a frame that is not {file.Width}x{file.Height}.");
-            var frame = new SpriteFrame(file.Width, file.Height) { Hurtbox = ToBox(f.Hurtbox), Hitbox = ToBox(f.Hitbox) };
+            var frame = new SpriteFrame(file.Width, file.Height) { Hurtbox = ToBox(f.Hurtbox, file), Hitbox = ToBox(f.Hitbox, file) };
             for (var y = 0; y < file.Height; y++)
                 for (var x = 0; x < file.Width; x++)
                     frame[x, y] = (SpritePixel)Math.Max(0, PixelLetters.IndexOf(f.Pixels[y][x]));
             sprite.Frames.Add(frame);
         }
-        foreach (var a in file.Animations ?? [])
+        foreach (var a in All(file.Animations, "animations"))
         {
-            var animation = new SpriteAnimation { Name = a.Name };
-            foreach (var step in a.Steps.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            var animation = new SpriteAnimation { Name = a.Name ?? "" };
+            foreach (var step in Need(a.Steps, $"The list of steps for '{file.Name}' {a.Name}").Split(' ', StringSplitOptions.RemoveEmptyEntries))
             {
                 var parts = step.Split('x');
                 if (parts.Length != 2 || !int.TryParse(parts[0], out var frame) || !int.TryParse(parts[1], out var duration)
@@ -242,10 +252,12 @@ public sealed class GameProject
 
     private static int[]? ToArray(Box? box) => box is { } b ? [b.X, b.Y, b.Width, b.Height] : null;
 
-    private static Box? ToBox(int[]? values) => values switch
+    private static Box? ToBox(int[]? values, SpriteFile sprite) => values switch
     {
         null => null,
-        [var x, var y, var width, var height] => new Box(x, y, width, height),
+        [>= 0 and var x, >= 0 and var y, > 0 and var width, > 0 and var height] when x <= sprite.Width - width && y <= sprite.Height - height
+            => new Box(x, y, width, height),
+        [_, _, _, _] => throw new InvalidDataException($"Sprite '{sprite.Name}' has a box that is empty or reaches outside its {sprite.Width}x{sprite.Height} frame."),
         _ => throw new InvalidDataException("A box needs four numbers: x, y, width and height."),
     };
 }

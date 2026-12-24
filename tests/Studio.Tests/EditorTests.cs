@@ -264,9 +264,84 @@ public class EditorTests
     private static void Drag(MainWindow window, Control on, Point from, Point to, MouseButton button = MouseButton.Left)
     {
         window.MouseDown(on.TranslatePoint(from, window)!.Value, button);
-        window.MouseMove(on.TranslatePoint(to, window)!.Value);
+        window.MouseMove(on.TranslatePoint(to, window)!.Value, button == MouseButton.Left ? RawInputModifiers.LeftMouseButton : RawInputModifiers.RightMouseButton);
         window.MouseUp(on.TranslatePoint(to, window)!.Value, button);
     }
+
+    [Fact]
+    public Task Letting_go_outside_the_effect_ends_the_drag() => OnWindow(window =>
+    {
+        window.FindControl<TabControl>("Tabs")!.SelectedIndex = 2;
+        window.Session.SelectEffect(SoundEvent.BeatEnemy);
+        Dispatcher.UIThread.RunJobs();
+        var shape = window.FindControl<SoundView>("Sound")!.FindControl<EffectCanvas>("Shape")!;
+        Point At(double x, double y) => shape.TranslatePoint(new Point(x, y), window)!.Value;
+        var volume = EffectCanvas.Gap * 2 + EffectCanvas.PitchHeight;
+        window.MouseDown(At(5, volume + 2), MouseButton.Left);
+        Assert.Equal(SoundStep.MaxVolume, window.Session.Effect[0].Volume);
+        window.MouseMove(At(5, -40), RawInputModifiers.LeftMouseButton);
+        window.MouseUp(At(5, -40), MouseButton.Left);
+        var after = window.Session.Effect.ToList();
+        window.MouseMove(At(5, volume + EffectCanvas.VolumeHeight - 2));
+        window.MouseMove(At(65, volume + EffectCanvas.VolumeHeight - 2));
+        Assert.Equal(after, window.Session.Effect);
+
+        // The same when nobody says the button was let go, as when another window takes over.
+        window.MouseDown(At(5, volume + 2), MouseButton.Left);
+        window.MouseMove(At(65, volume + EffectCanvas.VolumeHeight - 2));
+        Assert.Equal(after, window.Session.Effect);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Only_a_weapon_has_a_place_to_be_held() => OnWindow(window =>
+    {
+        var view = OpenSprites(window);
+        foreach (var (sprite, i) in window.Session.Project.Sprites.Select((s, i) => (s, i)).ToList())
+        {
+            window.Session.SelectSprite(i);
+            foreach (var panel in new[] { "OffsetXPanel", "OffsetYPanel" })
+                Assert.Equal(sprite.Role == SpriteRole.Weapon, view.FindControl<StackPanel>(panel)!.IsVisible);
+        }
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Choosing_a_pickup_stops_a_tile_crumbling() => OnWindow(window =>
+    {
+        window.Session.Select(window.Session.Project.Tiles.FindIndex(t => t.Name == "Gem"));
+        CheckBox Crumble() => window.FindControl<Panel>("FlagBoxes")!.Children.OfType<CheckBox>().Single(b => b.Content is TextBlock { Text: "Crumble" });
+        var pickup = window.FindControl<ComboBox>("PickupBox")!;
+        Crumble().IsChecked = true;
+        Assert.Equal(Pickup.None, pickup.SelectedItem);
+        pickup.SelectedItem = Pickup.Potion;
+        Assert.False(Crumble().IsChecked);
+        Assert.Equal((Pickup.Potion, TileFlags.None), (window.Session.Tile.Pickup, window.Session.Tile.Flags));
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task An_emulator_that_cannot_be_remembered_is_still_used() => OnWindow(window =>
+    {
+        var (before, folder) = (Emulator.SettingsFile, Directory.CreateTempSubdirectory("studio").FullName);
+        try
+        {
+            var program = Path.Combine(folder, "emulator");
+            File.WriteAllText(program, "");
+            Emulator.SettingsFile = Path.Combine(program, "settings.json"); // a file where its folder should be
+            window.UseEmulator(program);
+            Assert.Contains("could not be saved", window.FindControl<TextBox>("Log")!.Text);
+            Assert.True(Emulator.IsConfigured);
+            Emulator.SettingsFile = Path.Combine(folder, "new", "settings.json");
+            window.UseEmulator(folder);
+            Assert.Contains("new", Directory.GetDirectories(folder).Select(Path.GetFileName));
+            Assert.Equal(OperatingSystem.IsMacOS(), Emulator.IsConfigured); // only there is a folder an application
+            Emulator.Path = null;
+            Assert.Null(Emulator.Path);
+        }
+        finally { Emulator.SettingsFile = before; }
+        return Task.CompletedTask;
+    });
 
     [Fact]
     public Task Sprite_pixels_and_boxes_are_drawn_with_the_mouse() => OnWindow(window =>

@@ -163,9 +163,9 @@ touches_target:
     or a
     sbc hl, de
     pop de
-    jr c, .starts_left
     ld a, h
     or a
+    jp m, .starts_left          ; by sign: a sword held at the left edge has an X below 0
     ret nz
     ld a, (target_w)
     dec a
