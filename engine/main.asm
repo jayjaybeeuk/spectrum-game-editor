@@ -7,9 +7,16 @@
 ;   frame 1  HALT -> patch_rows -> wait for beam -> render ...
 ;   frame 2  ... render -> game logic -> HALT
 
-    DEVICE ZXSPECTRUM48
+; Assembled twice: for a 48K, and with MACHINE_128 defined for a snapshot of a 128K.
+; The code is the same. boot.asm then packs it for tape.
+
+    IFDEF MACHINE_128
+        DEVICE ZXSPECTRUM128
+    ELSE
+        DEVICE ZXSPECTRUM48
+    ENDIF
     INCLUDE "format.inc"
-    INCLUDE "level.inc"
+    INCLUDE "levels.inc"
     INCLUDE "sprites.inc"
     INCLUDE "sound.inc"
 
@@ -19,19 +26,9 @@ ATTRS       EQU 0x5800
 HUD_ATTR    EQU 0x47            ; bright white on black
 FRAME_ATTR  EQU 0x02            ; red on black
 
-    ORG PAIRS
-    INCBIN "pairs.bin"
-    ORG PAIR_ATTRS
-    INCBIN "attrs.bin"
-    ORG PAIR_FLAGS
-    INCBIN "flags.bin"
-    ORG MAP
-    INCBIN "map.bin"
-    ASSERT $ == SPRITES
-    IF HAS_PLAYER
-        SPRITE_DATA
-    ENDIF
-data_end:
+    MACRO TEXT_AT row, column
+        ld de, SCREEN + ((row) & 0x18) * 256 + ((row) & 7) * 32 + (column)
+    ENDM
 
     ORG IM2_TABLE
     DS 257, IM2_BYTE
@@ -87,14 +84,10 @@ frames:     DB 0
 start:
     di
     ld sp, stack_top
-    call find_machine
-    IF TITLE_BYTES + LEVEL_BYTES
-        ld a, (has_ay)
-        or a
-        call nz, load_music
-    ENDIF
-loaded:
+    call load_game
+loaded:                         ; snapshots begin here, with the first level in memory
     di
+    ld sp, stack_top
     ld a, IM2_TABLE / 256
     ld i, a
     im 2
@@ -111,15 +104,16 @@ title_screen:
         call show_title
 title_done:
         di
-    ENDIF
-    call draw_static
-    IF HAS_PLAYER
+        ld a, FIRST_LEVEL
+        call need_level
+        call draw_static
         call new_game
     ELSE
-level_tune:
-        ld a, LEVEL_MUSIC
-        call start_music
+        call draw_static
+        ld a, (LV_TUNE)
+        call start_tune
     ENDIF
+start_playing:
     ei
 
 main_loop:
@@ -135,11 +129,29 @@ beam_wait:
     call render
     IF HAS_PLAYER
         call update_sprites     ; free to vary
+        ld a, (restart_due)
+        cp NEXT_LEVEL
+        jr nc, leave_level
     ELSE
         call update_camera
     ENDIF
     call update_sound
     jr main_loop
+
+    IF HAS_PLAYER
+leave_level:
+        push af
+        call go_quiet
+        pop af
+        cp NEXT_LEVEL
+        jr nz, title_screen
+        ld a, (level_here)
+        inc a
+        call need_level
+        call draw_static
+        call next_level
+        jr start_playing
+    ENDIF
 
     INCLUDE "output.asm"
 
@@ -316,7 +328,7 @@ update_camera:
 ; Both return Z when the camera is already at the edge.
 move_right:
     ld hl, (camera_x)
-    ld de, MAX_CAMERA_X
+    ld de, (LV_MAX_CAMERA_X)
     or a
     sbc hl, de
     ret z
@@ -351,6 +363,7 @@ code_end:
     ASSERT code_end <= MAP
 
     ORG LOW_CODE
+    INCLUDE "levels.asm"
     INCLUDE "sound.asm"
     INCLUDE "game.asm"
 
@@ -358,45 +371,28 @@ code_end:
     ORG SOUND_DATA
 sound_data:
     SOUND_TABLES
-sound_data_end:
-    ASSERT sound_data_end <= LOW_CODE
+    ASSERT $ <= LOW_CODE
 
-; 10 CLEAR VAL "24575": LOAD ""CODE : LOAD ""CODE : RANDOMIZE USR VAL "start"
-; A 128K then loads its music by itself. A 48K leaves the rest of the tape alone.
-    ORG 0x5B00
-    ASSERT SOUND_DATA == 24576
-loader:
-    DB 0, 10
-    DW loader_line_end - loader_line
-loader_line:
-    DB 0xFD, 0xB0, "\"24575\":", 0xEF, "\"\"", 0xAF, ":", 0xEF, "\"\"", 0xAF, ":"
-    DB 0xF9, 0xC0, 0xB0, "\""
-    DB '0' + start / 10000, '0' + start / 1000 % 10, '0' + start / 100 % 10, '0' + start / 10 % 10, '0' + start % 10
-    DB "\"", 13
-loader_line_end:
+    IFNDEF MACHINE_128
+        SAVEBIN "low.bin", SOUND_DATA, low_code_end - SOUND_DATA
+        SAVEBIN "code.bin", IM2_TABLE, code_end - IM2_TABLE
+    ENDIF
 
-    EMPTYTAP "game.tap"
-    SAVETAP "game.tap", BASIC, "loader", loader, loader_line_end - loader, 10
-    SAVETAP "game.tap", CODE, "sound", sound_data, sound_data_end - sound_data
-    SAVETAP "game.tap", CODE, "game", LOW_CODE, data_end - LOW_CODE
-    ORG 0x5B00
-    DS loader_line_end - loader, 0
-    SAVESNA "game.sna", start
-
-    IF TITLE_BYTES + LEVEL_BYTES
-        DEVICE ZXSPECTRUM128
-        IF TITLE_BYTES
-            SLOT 3
-            PAGE TITLE_MUSIC & 7
-            ORG 0xC000
-            INCBIN "title.bin"
-            SAVETAP "game.tap", HEADLESS, 0xC000, TITLE_BYTES
-        ENDIF
-        IF LEVEL_BYTES
-            SLOT 3
-            PAGE LEVEL_MUSIC & 7
-            ORG 0xC000
-            INCBIN "level.bin"
-            SAVETAP "game.tap", HEADLESS, 0xC000, LEVEL_BYTES
-        ENDIF
+; Snapshots also hold what would come from tape.
+    ORG level_here
+    DB FIRST_LEVEL
+    FIRST_LEVEL_DATA
+    IF HAS_PLAYER
+        ORG SHARED
+        INCBIN "shared.bin"
+    ENDIF
+    IFDEF MACHINE_128
+        ORG has_ay
+        DB 1
+        BANK_DATA
+        SLOT 3
+        PAGE 0
+        SAVESNA "game128.sna", loaded
+    ELSE
+        SAVESNA "game.sna", loaded
     ENDIF

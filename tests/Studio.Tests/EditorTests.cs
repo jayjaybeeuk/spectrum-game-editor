@@ -37,13 +37,13 @@ public class EditorTests
         window.MouseMove(At(window, "Map", 36, 60));
         window.MouseMove(At(window, "Map", 60, 60));
         window.MouseUp(At(window, "Map", 60, 60), MouseButton.Left);
-        for (var c = 0; c < 3; c++) Assert.Equal(1, window.Session.Project.Map[c, 2]);
+        for (var c = 0; c < 3; c++) Assert.Equal(1, window.Session.Level.Map[c, 2]);
         Assert.True(window.Session.IsDirty);
         window.Session.Undo();
         Assert.Equal(before, window.Session.Project.ToJson());
         Assert.False(window.Session.IsDirty);
         window.Session.Redo();
-        Assert.Equal(1, window.Session.Project.Map[1, 2]);
+        Assert.Equal(1, window.Session.Level.Map[1, 2]);
         return Task.CompletedTask;
     });
 
@@ -148,10 +148,10 @@ public class EditorTests
         Choose(window, "StartTool");
         OnMap(window, 5, 11, 5, 11);
 
-        Assert.Equal(new Cell(52, 11), Assert.Single(session.Project.Enemies).At);
-        Assert.Equal(new Cell(5, 11), session.Project.Start);
+        Assert.Equal(new Cell(52, 11), Assert.Single(session.Level.Enemies).At);
+        Assert.Equal(new Cell(5, 11), session.Level.Start);
         Assert.Empty(session.Problems);
-        Assert.Empty(session.Level.Clashes);
+        Assert.Empty(session.Compiled.Clashes);
         Screenshot(window, "level-made.png");
         if (Environment.GetEnvironmentVariable("STUDIO_LEVEL") is { Length: > 0 } path) session.Project.Save(path);
         return Task.CompletedTask;
@@ -162,20 +162,76 @@ public class EditorTests
     {
         var session = window.Session;
         var before = session.Project.ToJson();
-        var count = session.Project.Enemies.Count;
-        var first = session.Project.Enemies[0];
+        var count = session.Level.Enemies.Count;
+        var first = session.Level.Enemies[0];
         Choose(window, "EnemiesTool");
         OnMap(window, first.At.Column, first.At.Row, first.At.Column, first.At.Row);
         Screenshot(window, "enemies.png");
         window.FindControl<NumericUpDown>("PatrolLeft")!.Value = 1;
-        Assert.Equal(first with { Left = 1 }, session.Project.Enemies[0]);
+        Assert.Equal(first with { Left = 1 }, session.Level.Enemies[0]);
         OnMap(window, first.At.Column, first.At.Row, first.At.Column, first.At.Row, MouseButton.Right);
-        Assert.Equal(count - 1, session.Project.Enemies.Count);
+        Assert.Equal(count - 1, session.Level.Enemies.Count);
         session.Undo();
         session.Undo();
         Assert.Equal(before, session.Project.ToJson());
         return Task.CompletedTask;
     });
+
+    [Fact]
+    public Task Levels_are_chosen_named_and_tested_from_the_window()
+    {
+        var folder = Directory.CreateTempSubdirectory("studio").FullName;
+        var path = Path.Combine(folder, "game.json");
+        DemoProject.Create().Save(path);
+        return OnWindow(async window =>
+        {
+            void Press(string name)
+            {
+                var button = window.FindControl<Button>(name)!;
+                Assert.True(button.IsEnabled && button.IsVisible, name);
+                var at = At(window, name, button.Bounds.Width / 2, button.Bounds.Height / 2);
+                window.MouseDown(at, MouseButton.Left);
+                window.MouseUp(at, MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+            }
+            var (session, box) = (window.Session, window.FindControl<ComboBox>("LevelBox")!);
+            Assert.Equal(3, box.Items.Count);
+            Assert.False(window.FindControl<Button>("EarlierButton")!.IsEnabled);
+            box.SelectedIndex = 2;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("THE CASTLE", session.Level.Name);
+            Assert.Equal(144, (int)window.FindControl<NumericUpDown>("MapWidth")!.Value!);
+            Screenshot(window, "levels.png");
+            Assert.False(session.IsDirty);              // looking is not a change
+            Press("CopyLevelButton");
+            window.FindControl<TextBox>("LevelName")!.Text = "THE KEEP";
+            Press("EarlierButton");
+            Assert.Equal(["THE OLD ROAD", "THE DEEP CAVES", "THE KEEP", "THE CASTLE"], session.Project.Levels.Select(l => l.Name));
+            Assert.Equal("3. THE KEEP", box.SelectedItem);
+            Press("DeleteLevelButton");
+            Assert.Equal(3, session.Project.Levels.Count);
+
+            window.FindControl<TabControl>("Tabs")!.SelectedIndex = 2;
+            Dispatcher.UIThread.RunJobs();
+            var sound = window.FindControl<SoundView>("Sound")!;
+            sound.FindControl<ComboBox>("LevelBox")!.SelectedIndex = 1;
+            Dispatcher.UIThread.RunJobs();
+            var tunes = sound.FindControl<ComboBox>("LevelTuneBox")!;
+            Assert.Equal("Under the Hill", tunes.SelectedItem);
+            Screenshot(window, "level-music.png");
+            tunes.SelectedIndex = 0;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Null(session.Level.Tune);
+            tunes.SelectedItem = "The Broken Road";     // the title's tune can be used again
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("The Broken Road", session.Level.Tune!.Name);
+
+            var result = await window.Build(testLevel: true);
+            Assert.True(result!.Success, string.Join('\n', result.Messages));
+            Assert.Contains(result.Messages, m => m.Contains("starts at level 2"));
+            Assert.True(File.Exists(Path.Combine(folder, "build", "test", "game.tap")));
+        }, path);
+    }
 
     [Fact]
     public Task Blocks_are_built_from_tiles_and_stamped() => OnWindow(window =>
@@ -188,8 +244,8 @@ public class EditorTests
         Drag(window, window.FindControl<BlockCanvas>("BlockEditor")!, new Point(70, 20), new Point(70, 20));
         Assert.Equal(new byte[] { 1, 3, 1, 1 }, session.Block!.Tiles);
         OnMap(window, 11, 3, 11, 3);                        // an odd cell still fills its 16x16 square
-        Assert.Equal((1, 3, 1, 1), ((int)session.Project.Map[10, 2], (int)session.Project.Map[11, 2],
-            (int)session.Project.Map[10, 3], (int)session.Project.Map[11, 3]));
+        Assert.Equal((1, 3, 1, 1), ((int)session.Level.Map[10, 2], (int)session.Level.Map[11, 2],
+            (int)session.Level.Map[10, 3], (int)session.Level.Map[11, 3]));
         window.FindControl<CheckBox>("BehaviourBox")!.IsChecked = true;
         Dispatcher.UIThread.RunJobs();
         Screenshot(window, "blocks.png");

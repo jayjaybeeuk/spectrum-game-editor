@@ -19,7 +19,7 @@ def run(y):
     return y, int(margin[1]) if margin else None, problem
 
 
-with ThreadPoolExecutor(max(2, (os.cpu_count() or 4) - 2)) as pool:
+with ThreadPoolExecutor(int(os.environ.get("SWEEP_WORKERS", 0)) or max(2, (os.cpu_count() or 4) - 2)) as pool:
     results = list(pool.map(run, range(0, 89, 2)))
 bad = [r for r in results if r[2]]
 margins = [(m, y) for y, m, _ in results if m is not None]

@@ -151,7 +151,7 @@ public class SoundTests
     public void Demo_music_comes_from_the_sample_files()
     {
         var demo = DemoProject.Create();
-        foreach (var (tune, name) in new[] { (demo.TitleTune!, "title.ym"), (demo.LevelTune!, "level.ym") })
+        foreach (var (tune, name) in new[] { (demo.TitleTune!, "title.ym"), (demo.Levels[0].Tune!, "level.ym"), (demo.Levels[1].Tune!, "caves.ym") })
         {
             var file = TuneImporter.Import(Path.Combine(Root(), "samples", "music", name));
             Assert.Equal(file.Registers, tune.Registers);
@@ -179,7 +179,7 @@ public class SoundTests
             state[13] = Tune.NoEnvelope;
             while (left == 0 && music[at] >= 0x80)
             {
-                var target = (music[at + 1] | music[at + 2] << 8) - EngineFormat.TuneAddress;
+                var target = (music[at + 1] | music[at + 2] << 8) - EngineFormat.BankAddress;
                 if (music[at] == 0xFF) { at = target; continue; }
                 (left, back, at) = (music[at] & 0x7F, at + 3, target);
             }
@@ -218,15 +218,15 @@ public class SoundTests
         var project = DemoProject.Create();
         var again = GameProject.FromJson(project.ToJson());
         Assert.Equal(project.TitleTune!.Registers, again.TitleTune!.Registers);
-        Assert.Equal(project.LevelTune!.LoopFrame, again.LevelTune!.LoopFrame);
+        Assert.Equal(project.Levels[0].Tune!.LoopFrame, again.Levels[0].Tune!.LoopFrame);
         foreach (var e in Enum.GetValues<SoundEvent>())
         {
             Assert.NotEmpty(project.Effects[e]);
             Assert.Equal(project.Effects[e], again.Effects[e]);
         }
-        var old = GameProject.FromJson(project.ToJson().Replace("\"version\": 5", "\"version\": 4")
+        var old = GameProject.FromJson(LevelTests.Version5().Replace("\"version\": 5", "\"version\": 4")
             .Replace("\"effects\"", "\"a\"").Replace("\"titleTune\"", "\"b\"").Replace("\"levelTune\"", "\"c\""));
-        Assert.Null(old.TitleTune);
+        Assert.Null(old.Levels[0].Tune);
         Assert.All(old.Effects.Values, Assert.Empty);
     }
 
@@ -248,7 +248,7 @@ public class SoundTests
     public void Sound_that_does_not_fit_stops_the_build_or_is_cut_with_a_message()
     {
         var project = DemoProject.Create();
-        project.LevelTune = new Tune("Noise", Registers(3000), 0);
+        project.Levels[0].Tune = new Tune("Noise", Registers(3000), 0);
         Assert.Contains("a 128K bank holds", SoundCompiler.Compile(project).Problem);
 
         // A title tune of nothing but short notes: the 48K version is cut, the 128K one is not

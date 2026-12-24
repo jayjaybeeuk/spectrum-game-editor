@@ -100,7 +100,7 @@ beep_phase: DW 0
 ; 0xFF and an address carries on from there.
     IF BEEPER_ROWS && HAS_PLAYER
 ; Each time round takes 113 T-states, or about 115 with the screen's interference. The studio relies on that.
-TUNE_COUNT  EQU 152             ; times round in a quarter of a frame
+QUARTER     EQU 152             ; times round in a quarter of a frame
 
 play_beeper_tune:
     ld hl, beeper_tune
@@ -171,7 +171,7 @@ play_beeper_tune:
 .play:
     ld c, 16
 .quarter:
-    ld b, TUNE_COUNT
+    ld b, QUARTER
 .loop:
     add hl, de
     ld a, h

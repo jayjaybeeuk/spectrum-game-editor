@@ -1,4 +1,4 @@
-"""Writes the demo's two tunes, samples/music/title.ym and level.ym. They are original.
+"""Writes the demo's tunes, samples/music/title.ym, level.ym and caves.ym. They are original.
 
 A tune is a list of bars: a chord, and a melody of (note, length in sixteenths). The sound chip plays the
 melody on A, broken chords on B, and bass and drums on C, which is the channel effects take over."""
@@ -76,6 +76,8 @@ LEVEL_A = [("Am", "A4:3 C5:3 E5:2 D5:4 C5:4"), ("Am", "A4:3 C5:3 D5:2 E5:8"), ("
            ("Am", "A4:3 C5:3 E5:2 G5:4 E5:4"), ("F", "F5:3 E5:3 C5:2 A4:8"), ("G", "B4:4 D5:4 G5:4 D5:4"), ("Am", "E5:12 -:4")]
 LEVEL_B = [("F", "C5:6 A4:2 C5:4 F5:4"), ("G", "D5:6 B4:2 D5:4 G5:4"), ("Em", "E5:6 B4:2 E5:4 G5:4"), ("Am", "A5:8 E5:8"),
            ("F", "A5:4 G5:2 F5:2 E5:4 C5:4"), ("G", "G5:4 F5:2 E5:2 D5:4 B4:4"), ("Em", "E5:4 D5:4 B4:4 G4:4"), ("Am", "A4:12 -:4")]
+CAVES = [("Dm", "D4:6 -:2 A4:4 G#4:4"), ("Dm", "A4:12 -:4"), ("Bb", "A#4:6 A4:2 F4:8"), ("A", "E4:6 F4:2 E4:4 C#4:4"),
+         ("Dm", "D4:6 -:2 F4:4 A4:4"), ("Gm", "D5:6 A#4:2 G4:8"), ("A", "A4:4 G4:4 E4:4 C#4:4"), ("Dm", "D4:12 -:4")]
 
 if __name__ == "__main__":
     folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "samples", "music")
@@ -85,3 +87,5 @@ if __name__ == "__main__":
     intro = play(ready([("Am", "-:16"), ("Am", "-:16")]), 6, "x.x.x.x.x.x.x.xo", "k...s...k...s.ss", 2)
     save(os.path.normpath(os.path.join(folder, "level.ym")), "Into the Ruins",
          intro + play(ready(LEVEL_A + LEVEL_A + LEVEL_B), 6, "x.xox.x.x.xox.o.", "k.h.s.hhk.h.s.h.", 1), loop=len(intro))
+    save(os.path.normpath(os.path.join(folder, "caves.ym")), "Under the Hill",
+         play(ready(CAVES), 8, "x.......x.....o.", "k...h...h..kh...", 4))

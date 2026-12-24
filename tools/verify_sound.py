@@ -8,8 +8,8 @@ usage: verify_sound.py PROJECT.json GAME.sym SNAPSHOT title [SECONDS]     the ti
 SNAPSHOT is one taken at "loaded". What should be heard is worked out here from the project file and the rules
 in player_model.py, not from compiled data."""
 import base64
-import json
 import math
+import os
 import sys
 import zlib
 
@@ -19,7 +19,7 @@ from skoolkit.simutils import FRAME_DURATIONS, IFF, PC, T, from_snapshot
 from skoolkit.snapshot import Snapshot
 
 from player_model import COMPLETE, GAME_OVER, SOUNDS, Level
-from zx import Machine, read_symbols, to_main_loop
+from zx import Machine, Tape, read_levels, read_symbols, to_main_loop
 
 SILENCE = [0] * 7 + [0x3F] + [0] * 5
 CLOCK = 1773400
@@ -43,6 +43,7 @@ class Listener:
         self.is128 = isinstance(self.mem, Memory)
         self.frame_t = FRAME_DURATIONS[self.is128]
         self.machine = Machine(self.sim)
+        self.tape = Tape(os.path.join(os.path.dirname(symbols), "game.tap"), self.sym)
 
     def run(self, on_step, until):
         """Run with interrupts, skipping the time spent waiting for them."""
@@ -50,6 +51,9 @@ class Listener:
         while not until():
             pc = r[PC]
             on_step(pc)
+            if pc == Tape.ENTRY:
+                self.tape.load(self.sim)
+                continue
             if self.mem[pc] == 0x76 and r[T] % frame_t >= 32:
                 r[T] += frame_t - r[T] % frame_t
             self.sim.run(pc)
@@ -193,17 +197,18 @@ def beeper_title(listener, tune, seconds):
 
 
 def game(project, listener, keys):
-    level = Level(sys.argv[1])
+    levels = read_levels(sys.argv[1])
     effects = {n: [tuple(map(int, s.split(","))) for s in (project.get("effects") or {}).get(n, "").split()] for n in SOUNDS[1:]}
-    tune = Tune(project["levelTune"]) if project.get("levelTune") else None
     sym, r = listener.sym, listener.r
     to_main_loop(listener.sim, sym)
-    # What each step should sound like
-    s, playing, at, music, steps = level.start, 0, 0, 0, []
+    # What each step should sound like, in stretches between one level and the next
+    s, playing, at, music, steps, stretches = Level.read(sys.argv[1])[listener.mem[sym["level_here"]]].start, 0, 0, 0, [], []
     for k in keys:
-        before, s = s, level.step(s, k)
+        before, s = s, s.level.step(s, k)
         if before.doing in (COMPLETE, GAME_OVER) and s.doing not in (COMPLETE, GAME_OVER):
-            music = 0                       # a new game starts the tune again
+            stretches.append((before.level.number, steps))
+            playing, at, music, steps = 0, 0, 0, []
+            continue
         if s.sound and s.sound >= playing:
             playing, at = s.sound, 0
         now = None
@@ -213,8 +218,9 @@ def game(project, listener, keys):
                 now, at = steps_of[at], at + 1
             else:
                 playing = 0
-        steps.append((now, None if s.doing in (COMPLETE, GAME_OVER) or not tune else music, SOUNDS[playing]))
+        steps.append((now, None if s.doing in (COMPLETE, GAME_OVER) or not levels[s.level.number]["tune"] else music, SOUNDS[playing]))
         music += 2
+    stretches.append((s.level.number, steps))
     count = [0]
 
     def step(pc):
@@ -223,6 +229,36 @@ def game(project, listener, keys):
             listener.machine.keys = "".join(k for bit, k in enumerate("POSQA") if held >> bit & 1)
             count[0] += 1
 
+    for n, (number, steps) in enumerate(stretches):
+        if n:
+            change_level(listener, step)
+        if len(steps) > 8:                      # too short to hear
+            what = f" on level {number + 1}" if len(levels) > 1 else ""
+            hear(listener, levels[number]["tune"] and Tune(levels[number]["tune"]), steps, step, what)
+
+
+def change_level(listener, step):
+    """Go on to the next level, past the title if need be. The sound must stop on the way."""
+    r, sym, volume, loud = listener.r, listener.sym, {}, []
+    listener.run(step, lambda: r[PC] == sym["leave_level"])
+    writes = listener.machine.chip_writes = []
+
+    def watch(pc):
+        if pc in (sym["title_screen"], sym["need_level"]):
+            volume.update((register, value) for register, value in writes if register in (8, 9, 10))
+            loud.append(any(volume.values()) or listener.is128 and len(volume) < 3)
+        if pc == sym["title_screen"]:
+            r[PC] = sym["title_done"]
+    while r[PC] != sym["main_loop"]:
+        watch(r[PC])
+        now = r[T]
+        listener.run(lambda pc: None, lambda: r[T] != now or r[PC] == sym["main_loop"])
+    if any(loud):
+        sys.exit("FAIL the sound goes on while the level changes")
+
+
+def hear(listener, tune, steps, step, what):
+    sym = listener.sym
     if listener.is128:
         want = []
         for now, at, _ in steps:
@@ -238,7 +274,7 @@ def game(project, listener, keys):
                         frame[6] = noise
                 want.append(frame)
         got = listener.frames(step, len(want))
-        compare(got, want, f"music and {len({n for _, _, n in steps if n})} kinds of effect during play")
+        compare(got, want, f"music and {len({n for _, _, n in steps if n})} kinds of effect during play{what}")
         return
     # On a beeper: the right pitch, only between steps, and silence otherwise.
     speaker, marks = [], []
@@ -248,7 +284,8 @@ def game(project, listener, keys):
         if pc == sym["main_loop"]:
             marks.append(len(speaker))
         step(pc)
-    listener.run(mark, lambda: len(marks) > len(steps) + 1)
+    listener.run(mark, lambda: len(marks) > len(steps) + 1 or listener.r[PC] == sym["leave_level"])
+    marks.append(len(speaker))              # if the level is over, its last sound has just been made
     heard, shortest, worst = set(), 10 ** 9, 0
     for (now, _, name), i, j in zip(steps, marks[1:], marks[2:]):
         writes = speaker[i:j]
@@ -269,11 +306,11 @@ def game(project, listener, keys):
             worst = max(worst, off)
             if off > 1:
                 sys.exit(f"FAIL {name} plays {hertz:.0f} Hz, should be {CLOCK / 16 / now[0]:.0f}")
-    print(f"PASS effects on the beeper: {', '.join(sorted(heard))}; worst pitch {worst:.2f} semitones out, shortest burst {shortest} T")
+    print(f"PASS effects on the beeper{what}: {', '.join(sorted(heard))}; worst pitch {worst:.2f} semitones out, shortest burst {shortest} T")
 
 
 def main():
-    project, listener, what = json.load(open(sys.argv[1])), Listener(*sys.argv[2:4]), sys.argv[4]
+    project, listener, what = read_levels(sys.argv[1])[0], Listener(*sys.argv[2:4]), sys.argv[4]
     if what in ("start", "silent"):
         start(listener, what == "silent")
     elif what == "title":

@@ -32,6 +32,7 @@ public partial class MainWindow : Window
         RedoButton.Click += (_, _) => Session.Redo();
         BuildButton.Click += async (_, _) => await Build();
         RunButton.Click += async (_, _) => await BuildAndRun();
+        TestLevelButton.Click += async (_, _) => await BuildAndRun(testLevel: true);
         EmulatorButton.Click += async (_, _) => await ChooseEmulator();
         AddTileButton.Click += (_, _) => Session.AddTile(copySelected: false);
         CopyTileButton.Click += (_, _) => Session.AddTile(copySelected: true);
@@ -41,6 +42,14 @@ public partial class MainWindow : Window
         MapWidth.ValueChanged += (_, _) => { if (!_refreshing && MapWidth.Value is { } value) Session.ResizeMap((int)value); };
         ProjectName.MaxLength = EngineFormat.MaxTitleLength;
         ProjectName.TextChanged += (_, _) => Rename(ProjectName.Text, Session.Project.Name, name => Session.Project.Name = name);
+        LevelName.MaxLength = GameLevel.MaxNameLength;
+        LevelName.TextChanged += (_, _) => Rename(LevelName.Text, Session.Level.Name, name => Session.Level.Name = name);
+        LevelBox.SelectionChanged += (_, _) => { if (!_refreshing && LevelBox.SelectedIndex >= 0) Session.SelectLevel(LevelBox.SelectedIndex); };
+        AddLevelButton.Click += (_, _) => Session.AddLevel(copySelected: false);
+        CopyLevelButton.Click += (_, _) => Session.AddLevel(copySelected: true);
+        DeleteLevelButton.Click += (_, _) => Session.DeleteLevel();
+        EarlierButton.Click += (_, _) => Session.MoveLevel(-1);
+        LaterButton.Click += (_, _) => Session.MoveLevel(1);
         TileName.TextChanged += (_, _) => Rename(TileName.Text, Session.Tile.Name, name => Session.Tile.Name = name);
         GridBox.IsCheckedChanged += (_, _) => Map.ShowGrid = GridBox.IsChecked == true;
         BehaviourBox.IsCheckedChanged += (_, _) => Map.ShowBehaviour = BehaviourBox.IsChecked == true;
@@ -122,10 +131,11 @@ public partial class MainWindow : Window
     private void Refresh()
     {
         _refreshing = true;
-        var (tile, level) = (Session.Tile, Session.Level);
+        var (tile, level) = (Session.Tile, Session.Compiled);
         if (TileName.Text != tile.Name) TileName.Text = tile.Name;
         if (ProjectName.Text != Session.Project.Name) ProjectName.Text = Session.Project.Name;
-        MapWidth.Value = Session.Project.Map.Columns;
+        MapWidth.Value = Session.Level.Map.Columns;
+        RefreshLevels();
         BrightBox.IsChecked = tile.Attribute.Bright;
         foreach (var (flag, box) in _flags) box.IsChecked = tile.Flags.HasFlag(flag);
         PickupBox.SelectedItem = tile.Pickup;
@@ -152,6 +162,30 @@ public partial class MainWindow : Window
         _refreshing = false;
     }
 
+    private void RefreshLevels()
+    {
+        FillLevels(LevelBox, Session);
+        if (LevelName.Text != Session.Level.Name) LevelName.Text = Session.Level.Name;
+        var (at, count) = (Session.SelectedLevel, Session.Project.Levels.Count);
+        AddLevelButton.IsEnabled = CopyLevelButton.IsEnabled = count < GameProject.MaxLevels;
+        DeleteLevelButton.IsEnabled = count > 1;
+        EarlierButton.IsEnabled = at > 0;
+        LaterButton.IsEnabled = at < count - 1;
+        TestLevelButton.IsVisible = count > 1;
+    }
+
+    /// <summary>Lists the levels in the order they are played, with the open one selected.</summary>
+    internal static void FillLevels(ComboBox box, EditorSession session)
+    {
+        var names = session.Project.Levels.Select((level, i) => $"{i + 1}. {(string.IsNullOrWhiteSpace(level.Name) ? session.Project.Name : level.Name)}").ToList();
+        if (!box.Items.OfType<string>().SequenceEqual(names))
+        {
+            box.Items.Clear();
+            foreach (var name in names) box.Items.Add(name);
+        }
+        box.SelectedIndex = session.SelectedLevel;
+    }
+
     private void RefreshLevelTools()
     {
         _tools[Session.Tool].IsChecked = true;
@@ -163,6 +197,7 @@ public partial class MainWindow : Window
             _ => "Left button paints, right button picks a tile. Dashed lines mark one screen width. Magenta marks a colour clash.",
         };
         EnemyPanel.IsVisible = Session.Tool == MapTool.Enemies;
+        WidthPanel.IsVisible = !EnemyPanel.IsVisible;
         var enemies = Session.Project.Sprites.Select((sprite, index) => (sprite, index)).Where(s => s.sprite.Role == SpriteRole.Enemy).ToList();
         if (!EnemyKind.Items.OfType<ComboBoxItem>().Select(i => ((int)i.Tag!, (string)i.Content!)).SequenceEqual(enemies.Select(e => (e.index, e.sprite.Name))))
         {
@@ -247,17 +282,20 @@ public partial class MainWindow : Window
         }
     }
 
-    public async Task<BuildResult?> Build()
+    /// <param name="testLevel">Make a game that starts at the open level, in a folder of its own.</param>
+    public async Task<BuildResult?> Build(bool testLevel = false)
     {
         // The tape goes in a "build" folder beside the project, so the project needs a home first.
         if (Session.Path is null && !await Save(null)) return null;
         var folder = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(Session.Path!))!, "build");
+        var first = testLevel ? Session.SelectedLevel : 0;
+        if (testLevel) folder = Path.Combine(folder, "test");
         var project = GameProject.FromJson(Session.Project.ToJson());
-        BuildButton.IsEnabled = RunButton.IsEnabled = false;
+        BuildButton.IsEnabled = RunButton.IsEnabled = TestLevelButton.IsEnabled = false;
         Log.Text = "Building...";
         try
         {
-            var result = await Task.Run(() => GameBuilder.Build(project, folder));
+            var result = await Task.Run(() => GameBuilder.Build(project, folder, firstLevel: first));
             Log.Text = string.Join('\n', result.Messages);
             return result;
         }
@@ -269,13 +307,13 @@ public partial class MainWindow : Window
         }
         finally
         {
-            BuildButton.IsEnabled = RunButton.IsEnabled = true;
+            BuildButton.IsEnabled = RunButton.IsEnabled = TestLevelButton.IsEnabled = true;
         }
     }
 
-    private async Task BuildAndRun()
+    private async Task BuildAndRun(bool testLevel = false)
     {
-        if (await Build() is not { Success: true } result) return;
+        if (await Build(testLevel) is not { Success: true } result) return;
         if (!Emulator.IsConfigured && !await ChooseEmulator())
         {
             Log.Text += "\nNo emulator chosen, so the tape was built but not started.";

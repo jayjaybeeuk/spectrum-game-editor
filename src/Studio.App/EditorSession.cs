@@ -11,23 +11,26 @@ public enum MapTool { Tiles, Blocks, Enemies, Start }
 public sealed class EditorSession
 {
     private const int UndoLimit = 200;
-    private readonly List<string> _undo = [];
-    private readonly Stack<string> _redo = new();
+    private readonly List<(string Project, int Level)> _undo = []; // and which level was being edited
+    private readonly Stack<(string Project, int Level)> _redo = new();
     private string _saved;
 
     public EditorSession(GameProject project)
     {
         Project = project;
-        Level = LevelCompiler.Compile(project);
-        SpriteBytes = SpriteCompiler.Compile(project).Bytes;
-        Problems = LevelChecker.Check(project);
+        Compiled = LevelCompiler.Compile(project, Level);
+        SpriteBytes = MeasureSprites();
+        Problems = CheckLevels();
         _saved = project.ToJson();
     }
 
     public event Action? Changed;
 
     public GameProject Project { get; private set; }
-    public CompiledLevel Level { get; private set; }
+    /// <summary>The level being edited, counting from 0.</summary>
+    public int SelectedLevel { get; private set; }
+    public GameLevel Level => Project.Levels[SelectedLevel];
+    public CompiledLevel Compiled { get; private set; }
     public string? Path { get; private set; }
     public int SelectedTile { get; private set; }
     public Tile Tile => Project.Tiles[SelectedTile];
@@ -39,7 +42,7 @@ public sealed class EditorSession
     /// <summary>The sprite that new enemies get.</summary>
     public int EnemySprite { get; private set; }
     public int SelectedEnemy { get; private set; }
-    public EnemySpawn? Enemy => Project.Enemies.ElementAtOrDefault(SelectedEnemy);
+    public EnemySpawn? Enemy => Level.Enemies.ElementAtOrDefault(SelectedEnemy);
     public int SelectedSprite { get; private set; }
     public int SelectedFrame { get; private set; }
     public string SelectedAnimation { get; private set; } = SpriteAnimation.Idle;
@@ -68,6 +71,58 @@ public sealed class EditorSession
         SelectedTile = Math.Clamp(tile, 0, Project.Tiles.Count - 1);
         Changed?.Invoke();
     }
+
+    public void SelectLevel(int level)
+    {
+        SelectedLevel = Math.Clamp(level, 0, Project.Levels.Count - 1);
+        SelectedEnemy = 0;
+        Touch();
+    }
+
+    /// <summary>Adds a level after this one, empty or a copy of it, and opens it.</summary>
+    public void AddLevel(bool copySelected)
+    {
+        if (Project.Levels.Count >= GameProject.MaxLevels) return;
+        Edit(() =>
+        {
+            var level = copySelected ? Level.Copy() : new GameLevel { Name = $"LEVEL {Project.Levels.Count + 1}" };
+            if (copySelected) level.Name = $"{level.Name} COPY".Trim() is { Length: <= GameLevel.MaxNameLength } name ? name : level.Name;
+            Project.Levels.Insert(++SelectedLevel, level);
+            SelectedEnemy = 0;
+        });
+    }
+
+    public void DeleteLevel()
+    {
+        if (Project.Levels.Count < 2) return;
+        Edit(() =>
+        {
+            Project.Levels.RemoveAt(SelectedLevel);
+            (SelectedLevel, SelectedEnemy) = (Math.Min(SelectedLevel, Project.Levels.Count - 1), 0);
+        });
+    }
+
+    /// <summary>Changes when the level is played: -1 for one place earlier, 1 for later.</summary>
+    public void MoveLevel(int by)
+    {
+        var to = SelectedLevel + by;
+        if (to < 0 || to >= Project.Levels.Count) return;
+        Edit(() =>
+        {
+            (Project.Levels[to], Project.Levels[SelectedLevel]) = (Project.Levels[SelectedLevel], Project.Levels[to]);
+            SelectedLevel = to;
+        });
+    }
+
+    private int MeasureSprites() => SpriteCompiler.CompileShared(Project).Size + SpriteCompiler.CompileLevel(Project, Level, Compiled).Size;
+
+    /// <summary>This level's problems first, then those of the others.</summary>
+    private List<LevelProblem> CheckLevels() =>
+    [
+        .. LevelChecker.Check(Project, Level),
+        .. Project.Levels.SelectMany((level, i) => i == SelectedLevel ? []
+            : LevelChecker.Check(Project, level).Select(p => p with { Message = $"Level {i + 1}: {p.Message}" })),
+    ];
 
     public void SelectTool(MapTool tool)
     {
@@ -122,8 +177,8 @@ public sealed class EditorSession
         for (var i = 0; i < block.Tiles.Length; i++)
         {
             var (c, r) = (left + i % Block.Size, top + i / Block.Size);
-            if (c >= Project.Map.Columns || Project.Map[c, r] == block.Tiles[i]) continue;
-            Project.Map[c, r] = block.Tiles[i];
+            if (c >= Level.Map.Columns || Level.Map[c, r] == block.Tiles[i]) continue;
+            Level.Map[c, r] = block.Tiles[i];
             changed = true;
         }
         if (changed) Touch();
@@ -146,9 +201,9 @@ public sealed class EditorSession
     /// <summary>The enemy drawn over this cell, if any; the last placed wins.</summary>
     public int? EnemyAt(int column, int row)
     {
-        for (var i = Project.Enemies.Count - 1; i >= 0; i--)
+        for (var i = Level.Enemies.Count - 1; i >= 0; i--)
         {
-            var (enemy, sprite) = (Project.Enemies[i], Project.Sprites[Project.Enemies[i].Sprite]);
+            var (enemy, sprite) = (Level.Enemies[i], Project.Sprites[Level.Enemies[i].Sprite]);
             if (Math.Abs(column - enemy.At.Column) <= sprite.Width / 16 && row <= enemy.At.Row && row > enemy.At.Row - sprite.Height / 8)
                 return i;
         }
@@ -158,11 +213,11 @@ public sealed class EditorSession
     /// <summary>Returns false if there is no enemy sprite to place, or no room for more.</summary>
     public bool AddEnemy(Cell at)
     {
-        if (Project.Sprites.ElementAtOrDefault(EnemySprite)?.Role != SpriteRole.Enemy || Project.Enemies.Count >= EngineFormat.MaxEnemies) return false;
+        if (Project.Sprites.ElementAtOrDefault(EnemySprite)?.Role != SpriteRole.Enemy || Level.Enemies.Count >= EngineFormat.MaxEnemies) return false;
         Edit(() =>
         {
-            Project.Enemies.Add(new EnemySpawn(EnemySprite, at, 3, 3));
-            SelectedEnemy = Project.Enemies.Count - 1;
+            Level.Enemies.Add(new EnemySpawn(EnemySprite, at, 3, 3));
+            SelectedEnemy = Level.Enemies.Count - 1;
         });
         return true;
     }
@@ -171,27 +226,27 @@ public sealed class EditorSession
     public void ChangeEnemy(Func<EnemySpawn, EnemySpawn> change)
     {
         if (Enemy is not { } enemy || change(enemy) is not { } changed || changed == enemy) return;
-        Project.Enemies[SelectedEnemy] = changed;
+        Level.Enemies[SelectedEnemy] = changed;
         TouchSprites();
     }
 
     public void DeleteEnemy()
     {
-        if (Enemy is not null) EditSprites(() => Project.Enemies.RemoveAt(SelectedEnemy));
+        if (Enemy is not null) EditSprites(() => Level.Enemies.RemoveAt(SelectedEnemy));
     }
 
     /// <summary>Call BeginEdit first.</summary>
     public void MoveStart(Cell at)
     {
-        if (Project.Start == at) return;
-        Project.Start = at;
+        if (Level.Start == at) return;
+        Level.Start = at;
         TouchSprites();
     }
 
     private void KeepLevelSelectionValid()
     {
         SelectedBlock = Math.Clamp(SelectedBlock, 0, Math.Max(0, Project.Blocks.Count - 1));
-        SelectedEnemy = Math.Clamp(SelectedEnemy, 0, Math.Max(0, Project.Enemies.Count - 1));
+        SelectedEnemy = Math.Clamp(SelectedEnemy, 0, Math.Max(0, Level.Enemies.Count - 1));
         if (Project.Sprites.ElementAtOrDefault(EnemySprite)?.Role != SpriteRole.Enemy)
             EnemySprite = Math.Max(0, Project.Sprites.FindIndex(s => s.Role == SpriteRole.Enemy));
     }
@@ -200,15 +255,15 @@ public sealed class EditorSession
     public void BeginEdit()
     {
         var state = Project.ToJson();
-        if (_undo.Count > 0 && _undo[^1] == state) return;
-        _undo.Add(state);
+        if (_undo.Count > 0 && _undo[^1].Project == state) return;
+        _undo.Add((state, SelectedLevel));
         if (_undo.Count > UndoLimit) _undo.RemoveAt(0);
         _redo.Clear();
     }
 
     public void Touch()
     {
-        Level = LevelCompiler.Compile(Project);
+        Compiled = LevelCompiler.Compile(Project, Level);
         TouchSprites();
     }
 
@@ -216,8 +271,8 @@ public sealed class EditorSession
     {
         KeepSpriteSelectionValid();
         KeepLevelSelectionValid();
-        Problems = LevelChecker.Check(Project);
-        SpriteBytes = SpriteCompiler.Compile(Project).Bytes;
+        Problems = CheckLevels();
+        SpriteBytes = MeasureSprites();
         Changed?.Invoke();
     }
 
@@ -255,7 +310,7 @@ public sealed class EditorSession
         (SelectedSprite, SelectedFrame) = (Project.Sprites.Count - 1, 0);
     });
 
-    /// <summary>Also removes the enemies that use the sprite.</summary>
+    /// <summary>Also removes the enemies that use the sprite, from every level.</summary>
     public void DeleteSprite()
     {
         if (Sprite is not { } sprite) return;
@@ -263,9 +318,12 @@ public sealed class EditorSession
         EditSprites(() =>
         {
             Project.Sprites.Remove(sprite);
-            Project.Enemies.RemoveAll(e => e.Sprite == gone);
-            for (var i = 0; i < Project.Enemies.Count; i++)
-                if (Project.Enemies[i].Sprite > gone) Project.Enemies[i] = Project.Enemies[i] with { Sprite = Project.Enemies[i].Sprite - 1 };
+            foreach (var enemies in Project.Levels.Select(l => l.Enemies))
+            {
+                enemies.RemoveAll(e => e.Sprite == gone);
+                for (var i = 0; i < enemies.Count; i++)
+                    if (enemies[i].Sprite > gone) enemies[i] = enemies[i] with { Sprite = enemies[i].Sprite - 1 };
+            }
         });
     }
 
@@ -343,9 +401,9 @@ public sealed class EditorSession
     {
         var current = Project.ToJson();
         // A click that changed nothing leaves an identical state behind; skip over it.
-        while (_undo.Count > 0 && _undo[^1] == current) _undo.RemoveAt(_undo.Count - 1);
+        while (_undo.Count > 0 && _undo[^1].Project == current) _undo.RemoveAt(_undo.Count - 1);
         if (_undo.Count == 0) { Changed?.Invoke(); return; }
-        _redo.Push(current);
+        _redo.Push((current, SelectedLevel));
         var state = _undo[^1];
         _undo.RemoveAt(_undo.Count - 1);
         Restore(state);
@@ -354,13 +412,14 @@ public sealed class EditorSession
     public void Redo()
     {
         if (!_redo.TryPop(out var state)) return;
-        _undo.Add(Project.ToJson());
+        _undo.Add((Project.ToJson(), SelectedLevel));
         Restore(state);
     }
 
-    private void Restore(string state)
+    private void Restore((string Project, int Level) state)
     {
-        Project = GameProject.FromJson(state);
+        Project = GameProject.FromJson(state.Project);
+        SelectedLevel = Math.Min(state.Level, Project.Levels.Count - 1);
         SelectedTile = Math.Min(SelectedTile, Project.Tiles.Count - 1);
         Touch();
     }
@@ -385,17 +444,17 @@ public sealed class EditorSession
 
     public void ResizeMap(int columns)
     {
-        if (columns == Project.Map.Columns) return;
+        if (columns == Level.Map.Columns) return;
         Edit(() =>
         {
-            var old = Project.Map;
+            var old = Level.Map;
             var map = new TileMap(columns);
             for (var r = 0; r < TileMap.Rows; r++)
                 for (var c = 0; c < Math.Min(columns, old.Columns); c++)
                     map[c, r] = old[c, r];
-            Project.Map = map;
-            Project.Enemies.RemoveAll(e => e.At.Column >= columns);
-            if (Project.Start.Column >= columns) Project.Start = Project.Start with { Column = columns - 1 };
+            Level.Map = map;
+            Level.Enemies.RemoveAll(e => e.At.Column >= columns);
+            if (Level.Start.Column >= columns) Level.Start = Level.Start with { Column = columns - 1 };
         });
     }
 }

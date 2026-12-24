@@ -2,7 +2,7 @@ using System.Reflection;
 
 namespace Studio.Core.Model;
 
-/// <summary>The demo level. It is samples/test-room.json, built in.</summary>
+/// <summary>The demo game. It is samples/test-room.json, built in.</summary>
 public static class DemoProject
 {
     public static GameProject Create()
@@ -17,10 +17,9 @@ public static class DemoProject
     public static GameProject CreateEmpty()
     {
         var project = Create();
-        project.Name = "NEW LEVEL";
-        project.Map = new TileMap(64);
-        project.Enemies.Clear();
-        project.Start = new Cell(3, 10);
+        project.Name = "NEW GAME";
+        project.Levels.Clear();
+        project.Levels.Add(new GameLevel { Name = "LEVEL 1" });
         return project;
     }
 }

@@ -1,10 +1,46 @@
-"""What the checkers share: keys, memory paging, the sound chip's ports and getting past the title screen."""
+"""What the checkers share: project files, keys, memory paging, tapes, the sound chip's ports and getting past the title screen."""
+import json
+import re
+
 from skoolkit.pagingtracer import Memory
 from skoolkit.simutils import PC
 
+NEXT_LEVEL, TO_TITLE = 2, 3
+
+
+def read_levels(path):
+    """One dictionary per level, with everything the levels share in each. Older files have one level."""
+    data = json.load(open(path))
+    if "levels" not in data:
+        return [data | {"tune": data.get("levelTune")}]
+    levels = data.pop("levels")
+    tunes = data.pop("tunes", None) or []
+    title = data["name"]
+    return [data | level | {"name": level["name"].strip() or title, "title": title,
+                            "tune": None if level.get("tune") is None else tunes[level["tune"]]} for level in levels]
+
+
+class Symbols(dict):
+    """The engine's symbols. Names in a level's own data differ from level to level: see of_level."""
+
+    def of_level(self, number):
+        prefix = f"L{number + 1}_"
+        return Symbols(self | {n[len(prefix):]: v for n, v in self.items() if n.startswith(prefix)})
+
 
 def read_symbols(path):
-    return {n: int(v, 16) for n, _, v in (line.partition(": EQU ") for line in open(path)) if v}
+    symbols = Symbols({n: int(v, 16) for n, _, v in (line.partition(": EQU ") for line in open(path)) if v})
+    return symbols.of_level(symbols["FIRST_LEVEL"])
+
+
+def word(mem, address):
+    return mem[address] + 256 * mem[address + 1]
+
+
+def screen_text(mem, row, column, count):
+    font = {tuple(mem[0x3C00 + c * 8 + i] for i in range(8)): chr(c) for c in range(32, 96)}
+    return "".join(font.get(tuple(mem[0x4000 + (row & 24) * 256 + (row & 7) * 32 + column + i + 256 * line] for line in range(8)), "?")
+                   for i in range(count))
 
 
 class Machine:
@@ -31,12 +67,66 @@ class Machine:
             self.speaker.append((registers[25] + offset, registers[24], value))
 
 
-def to_main_loop(sim, sym, limit=20_000_000):
+class Tape:
+    """Stands in for the ROM's tape loader and a player who does what the screen says.
+    Loading from real pulses is checked elsewhere, with tap2sna."""
+    ENTRY = 0x0562
+
+    def __init__(self, path, sym):
+        data, self.blocks, self.at, self.sym = open(path, "rb").read(), [], 0, sym
+        while data:
+            size = data[0] + 256 * data[1]
+            self.blocks.append(data[2:2 + size])
+            data = data[2 + size:]
+        self.prompts, self.loads = [], 0
+
+    def load(self, sim):
+        """Do what the ROM would from ENTRY until it returns."""
+        r, mem = sim.registers, sim.memory
+        prompt = screen_text(mem, 15, 4, 24).strip()
+        if not self.prompts or self.prompts[-1] != prompt:
+            self.prompts.append(prompt)
+        if self.at == len(self.blocks):
+            if "REWIND" not in prompt:
+                raise SystemExit(f"  FAIL the tape has ended and the screen says {prompt!r}")
+            self.at = 0
+        block = self.blocks[self.at]
+        self.at += 1
+        start, length = r[8] * 256 + r[9], r[4] * 256 + r[5]
+        good = False
+        if block[0] == r[16]:                               # the flag wanted is in A'
+            data = block[1:1 + length]
+            for i, value in enumerate(data):
+                mem[start + i] = value
+            r[8], r[9] = start + len(data) >> 8 & 255, start + len(data) & 255
+            check = 0
+            for value in block:
+                check ^= value
+            good = len(block) == length + 2 and not check
+            self.loads += good
+        r[1] = r[1] & 0xFE | good
+        r[PC] = word(mem, r[12])
+        r[12] += 2
+
+
+def pass_step(sim, sym, tape=None):
+    """Run one instruction of the code between levels, without interrupts, the title screen or real tape."""
+    r = sim.registers
+    if r[PC] == sym.get("title_screen"):
+        r[PC] = sym["title_done"]
+    elif r[PC] == Tape.ENTRY and tape:
+        tape.load(sim)
+    elif sim.memory[r[PC]] == 0x76:
+        r[PC] += 1
+    else:
+        sim.run(r[PC])
+
+
+def to_main_loop(sim, sym, limit=20_000_000, tape=None):
     """Run the set-up code, but not the title screen, which waits for a key."""
     r = sim.registers
+    limit += r[25]
     while r[PC] != sym["main_loop"]:
-        if r[PC] == sym.get("title_screen"):
-            r[PC] = sym["title_done"]
-        sim.run(r[PC])
+        pass_step(sim, sym, tape)
         if r[25] > limit:
             raise SystemExit("  FAIL the engine never reached its main loop")

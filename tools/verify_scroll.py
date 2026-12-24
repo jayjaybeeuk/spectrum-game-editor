@@ -4,10 +4,11 @@ usage: verify_scroll.py PROJECT.json GAME.sym SNAPSHOT [--steps N] [--gif OUT.gi
 
 Each game step must appear, complete, on exactly the two frames it is due. The expected picture
 is drawn here directly from the project file, not from the compiled tile pairs or sprite data.
+The tape GAME.tap beside the symbols supplies later levels to a 48K. What shows while levels change is not checked.
 Needs SkoolKit (GPL, test-time only).
 """
 import argparse
-import json
+import os
 import sys
 
 from skoolkit.cmiosimulator import CMIOSimulator
@@ -15,7 +16,7 @@ from skoolkit.pagingtracer import Memory
 from skoolkit.simutils import FRAME_DURATIONS, PC, T, IFF, HALT, from_snapshot
 from skoolkit.snapshot import Snapshot
 
-from zx import Machine, read_symbols, to_main_loop
+from zx import Machine, Tape, pass_step, read_levels, read_symbols, screen_text, to_main_loop, word
 
 COLS, ROWS, LEFT = 26, 14, 3
 LINE_T = {0: 224, 1: 228}
@@ -61,8 +62,7 @@ def colour(value, bright):
 
 
 class Room:
-    def __init__(self, path):
-        data = json.load(open(path))
+    def __init__(self, data):
         self.tiles = []
         for t in data["tiles"]:
             bits = [[p == "#" for p in row] for row in t["pixels"]]
@@ -164,8 +164,10 @@ def main():
     p.add_argument("--reserve", type=int, default=0, help="fail unless this many T-states are left for sprites")
     p.add_argument("--gif")
     a = p.parse_args()
-    room = Room(a.project)
+    rooms = [Room(level) for level in read_levels(a.project)]
     sym = read_symbols(a.symbols)
+    room = rooms[sym["FIRST_LEVEL"]]
+    tape = Tape(os.path.join(os.path.dirname(a.symbols), "game.tap"), sym)
 
     snap = Snapshot.get(a.snapshot)
     sim = from_snapshot(CMIOSimulator, snap)
@@ -209,8 +211,8 @@ def main():
         poke(sym["camera_x"], a.x)
     if a.player is not None:
         poke(sym["player"], a.player)
-        poke(sym["camera_x"], max(0, min(a.player - 88, sym["MAX_CAMERA_X"])))
-        base = mem[sym["camera_x"]] + 256 * mem[sym["camera_x"] + 1]
+        poke(sym["camera_x"], max(0, min(a.player - 88, word(mem, sym["LV_MAX_CAMERA_X"]))))
+        base = word(mem, sym["camera_x"])
         for i in range(count - 2):
             e = sym["enemies"] + 16 * i
             poke(e, base + 60 + 50 * i), poke(e + 12, base + 2), poke(e + 14, base + 180)
@@ -240,9 +242,7 @@ def main():
 
     def status_faults():
         """Read the status display off the screen and compare it with the game's own numbers."""
-        text = lambda row, column, n: "".join(
-            font.get(tuple(mem[0x4000 + (row & 24) * 256 + (row & 7) * 32 + column + i + 256 * line] for line in range(8)), "?")
-            for i in range(n))
+        text = lambda *where: screen_text(mem, *where)
         cells = lambda row, column, n: [mem[0x5800 + row * 32 + column + i] for i in range(n)]
         value = lambda name: mem[sym[name]]
         faults = []
@@ -256,14 +256,13 @@ def main():
             compare("armour", cells(19, 20, 6), [0x45 if value("armour") else 1] * 6)
             compare("weapon", cells(19, 27, 3), [0x46 if value("weapon_power") > 1 else sym["HUD_ATTR"]] * 3)
         if not value("message_left"):
-            wanted = {2: "LEVEL COMPLETE - PRESS SPACE", 3: "  GAME OVER - PRESS SPACE   "}.get(value("game_state"), room.name.ljust(28)[:28])
+            wanted = {2: " YOU HAVE WON - PRESS SPACE " if room is rooms[-1] else "LEVEL COMPLETE - PRESS SPACE", 3: "  GAME OVER - PRESS SPACE   "}.get(value("game_state"), room.name.ljust(28)[:28])
             compare("message", text(21, 4, 28), wanted)
         return faults
 
     changes = sym.get("CRUMBLE_CELLS", 0) + sym.get("PICKUP_CELLS", 0)
     first_map = [mem[i] for i in range(sym["MAP"], sym["MAP"] + ROWS * 256)]
-    font = {tuple(mem[0x3C00 + c * 8 + i] for i in range(8)): chr(c) for c in range(32, 96)}
-    status = {}
+    status, quiet, leaving, levels = {}, set(), False, 1
     log.clear()
     before = screen()
     frame = r[T] // frame_t
@@ -273,10 +272,21 @@ def main():
     render_start = busy = 0
     while len(shown) < a.steps * 2 + 2:
         pc = r[PC]
+        if pc == sym.get("leave_level"):
+            quiet_from, render_start, leaving = render_start // frame_t + 3 - first_frame, 0, True
+        elif leaving and pc == sym["main_loop"]:
+            quiet.update(range(quiet_from, r[T] // frame_t + 3 - first_frame))
+            leaving, levels, sym = False, levels + 1, sym.of_level(mem[sym["level_here"]])
+            room = rooms[mem[sym["level_here"]]]
+            kinds = {sym[f"enemy{i}_frames"]: i for i in range(len(room.sprites)) if f"enemy{i}_frames" in sym}
+            first_map = [mem[i] for i in range(sym["MAP"], sym["MAP"] + ROWS * 256)]
+            step += 1
+            if route:
+                tracer.keys = route[min(step, len(route) - 1)]
         if pc == sym["render"]:
             render_start = r[T]
             due_first.add(render_start // frame_t + 1 - first_frame)
-            due[render_start // frame_t + 1 - first_frame] = due[render_start // frame_t + 2 - first_frame] = state()
+            due[render_start // frame_t + 1 - first_frame] = due[render_start // frame_t + 2 - first_frame] = room, state()
         elif pc == sym["render_end"]:
             render_stop = r[T]
         elif pc == sym["main_loop"] and render_start:
@@ -290,7 +300,10 @@ def main():
             step += 1
             if route:
                 tracer.keys = route[min(step, len(route) - 1)]
-        sim.run(pc)
+        if leaving and pc in (sym["title_screen"], Tape.ENTRY):
+            pass_step(sim, sym, tape)
+        else:
+            sim.run(pc)
         if r[IFF] and r[T] % frame_t < 32:
             accept(r, mem, pc)
         if r[T] // frame_t != frame:
@@ -311,14 +324,17 @@ def main():
     for n, (pixels, attrs) in enumerate(shown):
         if n < 4:                       # start-up, and positions set by this script
             continue
+        if n not in due and n in quiet:
+            continue
         if n not in due:
             failures.append(f"frame {n}: no game step was due, so the engine ran late")
             continue
-        got, want = displayed(pixels, attrs), room.picture(due[n])
-        seen.append(due[n][0])
+        due_room, view = due[n]
+        got, want = displayed(pixels, attrs), due_room.picture(view)
+        seen.append(view[0])
         if got != want:
             bad = [y for y in range(ROWS * 8) if got[y] != want[y]]
-            failures.append(f"frame {n}: lines {bad[0]}-{bad[-1]} are wrong, camera {due[n][0]}")
+            failures.append(f"frame {n}: lines {bad[0]}-{bad[-1]} are wrong, camera {view[0]}")
         for y in range(ROWS * 8):
             for c in (*range(LEFT), *range(LEFT + COLS, 32)):
                 if attrs[y][c]:
@@ -326,7 +342,8 @@ def main():
 
     failures += [f"step {n}: {fault}" for fault, n in status.items()]
     least = min(slack)
-    print(f"{'128K' if is128 else '48K'}: {len(seen)} frames shown, cameras {seen[0]}..{seen[-1]}")
+    print(f"{'128K' if is128 else '48K'}: {len(seen)} frames shown, cameras {seen[0]}..{seen[-1]}"
+          + (f", {levels} level starts" if levels > 1 else "") + (f", the tape said {tape.prompts}" if tape.prompts else ""))
     print(f"  render starts at T={stats[0][0]}, takes {min(s[1] for s in stats)}-{max(s[1] for s in stats)} T")
     print(f"  sound: {'music and effects on the chip' if is128 and mem[sym['music_bank']] else 'effects only'}")
     print(f"  left before the beam returns: {least} T, at the tightest line")

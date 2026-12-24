@@ -1,20 +1,21 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Studio.Core.Model;
 
 public sealed class GameProject
 {
     public const int MaxTiles = 256;
+    public const int MaxLevels = 16;
+    private const int CurrentVersion = 6;
 
     public string Name { get; set; } = "Untitled";
     public List<Tile> Tiles { get; } = [];
-    public TileMap Map { get; set; } = new(128);
+    /// <summary>In the order they are played. There is always at least one.</summary>
+    public List<GameLevel> Levels { get; } = [];
     public List<Sprite> Sprites { get; } = [];
     public List<Block> Blocks { get; } = [];
-    public Cell Start { get; set; } = new(3, 10);
-    public List<EnemySpawn> Enemies { get; } = [];
     public Tune? TitleTune { get; set; }
-    public Tune? LevelTune { get; set; }
     /// <summary>The steps of each effect. One with no steps is silent.</summary>
     public Dictionary<SoundEvent, List<SoundStep>> Effects { get; } = Enum.GetValues<SoundEvent>().ToDictionary(e => e, _ => new List<SoundStep>());
 
@@ -35,10 +36,14 @@ public sealed class GameProject
     private sealed record EnemyFile(int Sprite, int Column, int Row, int Left, int Right);
     private sealed record TuneFile(string Name, int Loop, string Data); // register values, deflated
     // Version 1 had no sprites. Version 2 had no blocks, start or enemies.
-    // Version 3 had no pickups or enemy behaviour. Version 4 had no sound.
-    private sealed record ProjectFile(int Version, string Name, TileFile[] Tiles, string[] Map, SpriteFile[]? Sprites,
-        BlockFile[]? Blocks, int[]? Start, EnemyFile[]? Enemies,
-        Dictionary<string, string>? Effects, TuneFile? TitleTune, TuneFile? LevelTune);
+    // Version 3 had no pickups or enemy behaviour. Version 4 had no sound. Version 5 had one level, kept in the project itself.
+    private sealed record LevelFile(string Name, int[]? Start, EnemyFile[]? Enemies, int? Tune, string[]? Map); // Tune counts from 0
+    private sealed record ProjectFile(int Version, string Name, TileFile[] Tiles, SpriteFile[]? Sprites,
+        BlockFile[]? Blocks, Dictionary<string, string>? Effects, TuneFile? TitleTune, TuneFile[]? Tunes, LevelFile[]? Levels,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? Map = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int[]? Start = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EnemyFile[]? Enemies = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TuneFile? LevelTune = null);
 
     private const string PixelLetters = ".#o"; // clear, ink, paper
 
@@ -53,8 +58,13 @@ public sealed class GameProject
             Enumerable.Range(0, Tile.Size)
                 .Select(y => string.Concat(Enumerable.Range(0, Tile.Size).Select(x => t[x, y] ? '#' : '.')))
                 .ToArray(), t.Pickup == Pickup.None ? null : t.Pickup.ToString()));
-        var rows = Enumerable.Range(0, TileMap.Rows)
-            .Select(r => string.Concat(Enumerable.Range(0, Map.Columns).Select(c => Map[c, r].ToString("X2"))));
+        // Levels may share a tune, so each is stored once.
+        var tunes = Levels.Select(l => l.Tune).OfType<Tune>().Distinct(Tune.SameSound).ToList();
+        var levels = Levels.Select(l => new LevelFile(l.Name, [l.Start.Column, l.Start.Row],
+            l.Enemies.Select(e => new EnemyFile(e.Sprite, e.At.Column, e.At.Row, e.Left, e.Right)).ToArray(),
+            l.Tune is { } t ? tunes.FindIndex(o => Tune.SameSound.Equals(o, t)) : null,
+            Enumerable.Range(0, TileMap.Rows)
+                .Select(r => string.Concat(Enumerable.Range(0, l.Map.Columns).Select(c => l.Map[c, r].ToString("X2")))).ToArray()));
         var sprites = Sprites.Select(s => new SpriteFile(
             s.Name, s.Role.ToString(), s.Width, s.Height, s.Outline, s.OffsetX, s.OffsetY,
             s.Frames.Select(f => new FrameFile(
@@ -64,25 +74,21 @@ public sealed class GameProject
             s.Animations.Select(a => new AnimationFile(
                 a.Name, string.Join(' ', a.Steps.Select(step => $"{step.Frame}x{step.Duration}")))).ToArray(),
             s.Role == SpriteRole.Enemy ? new FoeFile(s.Behaviour.ToString(), s.Health, s.Damage, s.Points) : null));
-        return JsonSerializer.Serialize(new ProjectFile(5, Name, tiles.ToArray(), rows.ToArray(), sprites.ToArray(),
+        return JsonSerializer.Serialize(new ProjectFile(CurrentVersion, Name, tiles.ToArray(), sprites.ToArray(),
             Blocks.Select(b => new BlockFile(b.Name, b.Tiles.Select(t => (int)t).ToArray())).ToArray(),
-            [Start.Column, Start.Row],
-            Enemies.Select(e => new EnemyFile(e.Sprite, e.At.Column, e.At.Row, e.Left, e.Right)).ToArray(),
             Effects.Where(e => e.Value.Count > 0).ToDictionary(e => e.Key.ToString(), e => string.Join(' ', e.Value)),
-            ToFile(TitleTune), ToFile(LevelTune)), Json);
+            ToFile(TitleTune), tunes.Select(t => ToFile(t)!).ToArray(), levels.ToArray()), Json);
     }
 
     public static GameProject FromJson(string json)
     {
         var file = JsonSerializer.Deserialize<ProjectFile>(json, Json)
             ?? throw new InvalidDataException("The project file is empty.");
-        if (file.Version is not (>= 1 and <= 5)) throw new InvalidDataException($"Project version {file.Version} is not supported.");
+        if (file.Version is not (>= 1 and <= CurrentVersion)) throw new InvalidDataException($"Project version {file.Version} is not supported.");
         if (file.Tiles is null || file.Tiles.Length is 0 or > MaxTiles)
             throw new InvalidDataException($"A project needs between 1 and {MaxTiles} tiles.");
-        if (file.Map is null || file.Map.Length != TileMap.Rows || file.Map.Any(r => r.Length != file.Map[0].Length || r.Length % 2 != 0))
-            throw new InvalidDataException($"The map must have {TileMap.Rows} rows of equal length.");
 
-        var project = new GameProject { Name = file.Name ?? "Untitled", Map = new TileMap(file.Map[0].Length / 2) };
+        var project = new GameProject { Name = file.Name ?? "Untitled" };
         foreach (var t in file.Tiles)
         {
             if (t.Pixels is null || t.Pixels.Length != Tile.Size || t.Pixels.Any(p => p.Length != Tile.Size))
@@ -99,21 +105,17 @@ public sealed class GameProject
                     tile[x, y] = t.Pixels[y][x] == '#';
             project.Tiles.Add(tile);
         }
-        for (var r = 0; r < TileMap.Rows; r++)
-            for (var c = 0; c < project.Map.Columns; c++)
-            {
-                var id = Convert.ToByte(file.Map[r].Substring(c * 2, 2), 16);
-                if (id >= project.Tiles.Count) throw new InvalidDataException($"The map uses tile {id}, which does not exist.");
-                project.Map[c, r] = id;
-            }
         foreach (var sprite in file.Sprites ?? []) project.Sprites.Add(ReadSprite(sprite));
-        ReadLevel(project, file);
+        ReadBlocks(project, file.Blocks);
+        var tunes = (file.Version < 6 ? file.LevelTune is null ? [] : [file.LevelTune] : file.Tunes ?? []).Select(t => FromFile(t)!).ToList();
+        var levels = file.Version < 6 ? [new LevelFile("", file.Start, file.Enemies, tunes.Count > 0 ? 0 : null, file.Map)] : file.Levels ?? [];
+        if (levels.Length is 0 or > MaxLevels) throw new InvalidDataException($"A project needs between 1 and {MaxLevels} levels.");
+        foreach (var level in levels) project.Levels.Add(ReadLevel(project, level, tunes));
         foreach (var (name, steps) in file.Effects ?? [])
             project.Effects[ReadName<SoundEvent>(name)].AddRange(steps.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(SoundStep.Parse));
         if (project.Effects.Values.Any(e => e.Count > SoundStep.MaxSteps))
             throw new InvalidDataException($"A sound effect can have at most {SoundStep.MaxSteps} steps.");
         project.TitleTune = FromFile(file.TitleTune);
-        project.LevelTune = FromFile(file.LevelTune);
         return project;
     }
 
@@ -145,13 +147,9 @@ public sealed class GameProject
         catch (FormatException) { throw new InvalidDataException($"The tune '{file.Name}' is damaged."); }
     }
 
-    private static void ReadLevel(GameProject project, ProjectFile file)
+    private static void ReadBlocks(GameProject project, BlockFile[]? blocks)
     {
-        Cell InMap(int column, int row, string what) =>
-            column >= 0 && column < project.Map.Columns && row is >= 0 and < TileMap.Rows
-                ? new Cell(column, row) : throw new InvalidDataException($"{what} is outside the map.");
-
-        foreach (var b in file.Blocks ?? [])
+        foreach (var b in blocks ?? [])
         {
             if (b.Tiles is not { Length: Block.Size * Block.Size } || b.Tiles.Any(t => t < 0 || t >= project.Tiles.Count))
                 throw new InvalidDataException($"Block '{b.Name}' needs four tiles that exist.");
@@ -159,16 +157,37 @@ public sealed class GameProject
             for (var i = 0; i < b.Tiles.Length; i++) block.Tiles[i] = (byte)b.Tiles[i];
             project.Blocks.Add(block);
         }
+    }
+
+    private static GameLevel ReadLevel(GameProject project, LevelFile file, List<Tune> tunes)
+    {
+        if (file.Map is null || file.Map.Length != TileMap.Rows || file.Map.Any(r => r.Length != file.Map[0].Length || r.Length % 2 != 0))
+            throw new InvalidDataException($"The map must have {TileMap.Rows} rows of equal length.");
+        var level = new GameLevel { Name = file.Name ?? "", Map = new TileMap(file.Map[0].Length / 2) };
+        for (var r = 0; r < TileMap.Rows; r++)
+            for (var c = 0; c < level.Map.Columns; c++)
+            {
+                var id = Convert.ToByte(file.Map[r].Substring(c * 2, 2), 16);
+                if (id >= project.Tiles.Count) throw new InvalidDataException($"The map uses tile {id}, which does not exist.");
+                level.Map[c, r] = id;
+            }
+        Cell InMap(int column, int row, string what) =>
+            column >= 0 && column < level.Map.Columns && row is >= 0 and < TileMap.Rows
+                ? new Cell(column, row) : throw new InvalidDataException($"{what} is outside the map.");
+
         if (file.Start is not null)
-            project.Start = file.Start is [var column, var row]
+            level.Start = file.Start is [var column, var row]
                 ? InMap(column, row, "The player start") : throw new InvalidDataException("The player start needs a column and a row.");
         foreach (var e in file.Enemies ?? [])
         {
             if (e.Sprite < 0 || e.Sprite >= project.Sprites.Count || project.Sprites[e.Sprite].Role != SpriteRole.Enemy)
                 throw new InvalidDataException($"An enemy uses sprite {e.Sprite}, which is not an enemy sprite.");
             if (e.Left < 0 || e.Right < 0) throw new InvalidDataException("An enemy patrol cannot be negative.");
-            project.Enemies.Add(new EnemySpawn(e.Sprite, InMap(e.Column, e.Row, "An enemy"), e.Left, e.Right));
+            level.Enemies.Add(new EnemySpawn(e.Sprite, InMap(e.Column, e.Row, "An enemy"), e.Left, e.Right));
         }
+        if (file.Tune is { } tune)
+            level.Tune = tune >= 0 && tune < tunes.Count ? tunes[tune] : throw new InvalidDataException($"A level uses tune {tune}, which does not exist.");
+        return level;
     }
 
     private static T ReadName<T>(string name) where T : struct, Enum =>

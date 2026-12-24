@@ -39,7 +39,7 @@ def main():
         while r[PC] != sym["loaded"]:
             sim.run(r[PC])
         mem[sym["has_ay"]] = 1
-        mem[sym["level_tune"] + 1] = 0          # there is no bank to read it from here
+        mem[sym["LV_TUNE"]] = 0                 # there is no bank to read it from here
     to_main_loop(sim, sym)
     loops = 0
     # With sprites, go on until the weapon is out and both caches are full.
@@ -59,7 +59,7 @@ def main():
     spare = [v - n for name, v in sym.items() if re.fullmatch(r"enemy\d+_f\d+[lr]\d", name) for n in (1, 2)]
     if sprites:
         cache = sym["CACHE_SIZE"]
-        guarded = [(sym["SPRITES"], sym["data_end"]), (sym["player_cache"] + 5, sym["player_cache"] + cache),
+        guarded = [(sym["LEVEL_INFO"], sym["end"]), (sym["SHARED"], 0x10000), (sym["player_cache"] + 5, sym["player_cache"] + cache),
                    (sym["weapon_cache"] + 5, sym["weapon_cache"] + cache)]
 
     def draw(interrupt_at):
