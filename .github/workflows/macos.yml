@@ -1,0 +1,60 @@
+# Makes the macOS package on a Mac, then tries the zipped .app on a second Mac that has had nothing installed for it.
+# Runs by hand, or for a tag such as v0.7.
+name: macOS package
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - name: Package
+        run: tools/package-macos.sh osx-arm64
+      - name: Editor and build tests
+        run: SPECTRUM_STUDIO_SJASMPLUS="$PWD/dist/SpectrumStudio/Spectrum Studio.app/Contents/MacOS/sjasmplus" dotnet test tests/Studio.Tests
+      - uses: actions/upload-artifact@v4
+        with: { name: SpectrumStudio-osx-arm64, path: dist/SpectrumStudio-osx-arm64.zip, if-no-files-found: error }
+
+  try-it:
+    needs: package
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: SpectrumStudio-osx-arm64, path: downloaded }
+      - name: Unpack into a folder with a space
+        run: ditto -x -k downloaded/SpectrumStudio-osx-arm64.zip "My Studio"
+      - name: Build the demo game
+        run: |
+          APP="My Studio/SpectrumStudio/Spectrum Studio.app/Contents/MacOS/SpectrumStudio"
+          "$APP" --build "My Studio/SpectrumStudio/samples/test-room.json" game || { cat game/build.log; exit 1; }
+          cat game/build.log
+          shasum -a 256 game/game.tap game/game.tzx game/game128.sna
+      - name: Open the window                # as Finder does, which running the program inside would not try
+        run: |
+          APP="My Studio/SpectrumStudio/Spectrum Studio.app"
+          codesign --verify --deep --strict "$APP"
+          open "$APP" --args "$PWD/My Studio/SpectrumStudio/samples/test-room.json"
+          cat > window.swift <<'SWIFT'
+          import CoreGraphics
+          let all = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as! [[String: Any]]
+          let ours = all.filter { $0["kCGWindowOwnerName"] as? String == "Spectrum Studio" && $0["kCGWindowLayer"] as? Int == 0 }
+          print(ours.map { $0["kCGWindowBounds"]! })
+          if ours.isEmpty { fatalError("No window appeared") }
+          SWIFT
+          swiftc window.swift -o window
+          for _ in $(seq 60); do ./window 2>/dev/null && break; sleep 1; done
+          sleep 5
+          ./window
+          screencapture -x game/window.png || true
+          pkill -x SpectrumStudio
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: macos-demo-game, path: game }

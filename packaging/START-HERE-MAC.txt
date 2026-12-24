@@ -1,0 +1,20 @@
+SPECTRUM STUDIO
+
+1. Put this folder somewhere you can write to, such as Documents.
+   (You can also drag "Spectrum Studio.app" to Applications.)
+2. Open "Spectrum Studio.app". Because it is not notarised with Apple, macOS
+   blocks it the first time: open System Settings -> Privacy & Security, scroll
+   down and choose "Open Anyway" (or, in Terminal, in this folder, run:
+   xattr -dr com.apple.quarantine "Spectrum Studio.app").
+3. Choose Open and pick samples/test-room.json, the demo game.
+4. Choose Build. The game appears in samples/build:
+     game.tap, game.tzx     for emulators and tape-loading devices
+     game.wav               the sound of the tape, for a real Spectrum
+     game.sna, game128.sna  snapshots
+5. To use "Build and run", choose your emulator .app first with "Choose emulator...":
+   click it once in the list, then Open.
+   The shortcuts F5 and F6 need the fn key too on most Mac keyboards.
+
+Nothing else needs installing. sjasmplus is inside Spectrum Studio.app.
+Games you make contain ZX0: please say so in your game's documentation.
+Licences are in the licences folder and THIRD-PARTY.md.

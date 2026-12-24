@@ -27,6 +27,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         if ((Screens.ScreenFromWindow(this) ?? Screens.Primary) is { } screen) FitTo(screen.WorkingArea.Size.ToSize(screen.Scaling));
+        (OpenButton.HotKey, SaveButton.HotKey, UndoButton.HotKey, RedoButton.HotKey) = Shortcuts(OperatingSystem.IsMacOS());
         Session = new EditorSession(DemoProject.Create());
 
         NewButton.Click += async (_, _) => { if (await ConfirmDiscard()) Use(new EditorSession(DemoProject.CreateEmpty())); };
@@ -126,6 +127,13 @@ public partial class MainWindow : Window
     {
         Width = Math.Min(Width, Math.Max(MinWidth, available.Width - Frame.Width));
         Height = Math.Min(Height, Math.Max(MinHeight, available.Height - Frame.Height));
+    }
+
+    public static (KeyGesture Open, KeyGesture Save, KeyGesture Undo, KeyGesture Redo) Shortcuts(bool mac)
+    {
+        var command = mac ? KeyModifiers.Meta : KeyModifiers.Control;
+        return (new(Key.O, command), new(Key.S, command), new(Key.Z, command),
+            mac ? new(Key.Z, KeyModifiers.Meta | KeyModifiers.Shift) : new(Key.Y, KeyModifiers.Control));
     }
 
     public EditorSession Session { get; private set; }
@@ -348,8 +356,21 @@ public partial class MainWindow : Window
 
     private async Task<bool> ChooseEmulator()
     {
-        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Choose your Spectrum emulator" });
-        if (files.FirstOrDefault()?.TryGetLocalPath() is not { } path) return false;
+        const string title = "Choose your Spectrum emulator";
+        IReadOnlyList<IStorageItem> chosen = OperatingSystem.IsMacOS() // where an application is a folder, which the file picker leaves out
+            ? await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+                { Title = title, SuggestedStartLocation = await StorageProvider.TryGetFolderFromPathAsync("/Applications") })
+            : await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title });
+        if (chosen.FirstOrDefault()?.TryGetLocalPath() is not { } path) return false;
+        if (OperatingSystem.IsMacOS())
+        {
+            if (Emulator.MacAppAt(path) is not { } app)
+            {
+                Log.Text = $"{path} is not an application. Choose one whose name ends in .app.";
+                return false;
+            }
+            path = app;
+        }
         UseEmulator(path);
         return true;
     }
