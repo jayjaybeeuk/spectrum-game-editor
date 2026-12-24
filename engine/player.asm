@@ -290,6 +290,9 @@ update_player:
     ld a, FALL
 .leave_ground:
     ld (arc_position), a
+    or a
+    ld a, SFX_JUMP
+    call z, play_sound
     ld a, IN_AIR
     ld (player_mode), a
     ld hl, player_jump
@@ -422,6 +425,10 @@ update_player:
     ld (ix + E_KIND), 1
     ld hl, complete_text
     call show_message
+    ld a, SFX_COMPLETE
+    call play_sound
+    xor a
+    call start_music
     jp move_camera
 .no_exit:
     ld a, d
@@ -533,6 +540,8 @@ update_player:
     ld (player_mode), a
     ld hl, player_slash
     call play_animation
+    ld a, SFX_SLASH
+    call play_sound
     IF HAS_WEAPON
         ; Hold the weapon in front of the player, whichever way they face.
         ld l, (ix + E_X)
@@ -594,6 +603,10 @@ update_player:
     ld (ix + E_KIND), 0
     ld a, GAME_OVER
     ld (game_state), a
+    ld a, SFX_GAME_OVER
+    call play_sound
+    xor a
+    call start_music
     ld hl, over_text
     jp show_message
 .wait_for_space:

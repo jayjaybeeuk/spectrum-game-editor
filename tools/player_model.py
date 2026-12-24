@@ -12,6 +12,7 @@ NAMES = {"None": 0, "Solid": SOLID, "Platform": PLATFORM, "Ladder": LADDER, "Haz
          "Exit": EXIT, "Crumble": CRUMBLE | PLATFORM}
 GROUND, AIR, CLIMB, SLASHING, RIDING = range(5)
 PLAYING, DYING, COMPLETE, GAME_OVER = range(4)
+SOUNDS = ["", "Jump", "Slash", "Crumble", "HitEnemy", "Pickup", "BeatEnemy", "Hurt", "LoseLife", "Complete", "GameOver"]
 RISE = [6, 6, 5, 5, 4, 4, 3, 3, 2, 2, 1, 1, 0]
 DROP = [0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6]
 ARC = [-d for d in RISE] + DROP
@@ -74,7 +75,7 @@ class Foe:
 
 class State:
     __slots__ = ("x", "y", "facing", "mode", "arc", "keys", "anim", "at", "left", "weapon", "camera", "steps", "foes", "status",
-                 "next", "gone", "crumbling", "doing", "timer", "health", "armour", "power", "safe", "lives", "score", "rope", "hurt")
+                 "next", "gone", "crumbling", "doing", "timer", "health", "armour", "power", "safe", "lives", "score", "rope", "hurt", "sound")
 
     def copy(self):
         s = State.__new__(State)
@@ -119,7 +120,7 @@ class Level:
 
     def new_game(self):
         s = State()
-        s.steps, s.lives, s.score, s.gone = 0, 3, 0, frozenset()
+        s.steps, s.lives, s.score, s.gone, s.sound = 0, 3, 0, frozenset(), 0
         self.begin(s)
         return s
 
@@ -250,7 +251,13 @@ class Level:
         s.x, s.y, s.mode = x, s.y & ~1, CLIMB
         return True
 
+    @staticmethod
+    def hear(s, sound):
+        s.sound = max(s.sound, SOUNDS.index(sound))
+
     def fly(self, s, arc):
+        if arc == 0:
+            self.hear(s, "Jump")
         s.mode, s.arc = AIR, arc
         self.pose(s, "jump")
 
@@ -262,11 +269,13 @@ class Level:
         if s.doing == PLAYING:
             s.doing, s.timer, s.health, s.weapon = DYING, DYING_TIME, 0, None
             s.lives -= 1
+            self.hear(s, "LoseLife")
 
     def damage(self, s, amount):
         if s.safe or not amount:
             return
         s.safe, s.hurt = SAFE, True
+        self.hear(s, "Hurt")
         if s.armour:
             s.armour -= 1
         else:
@@ -278,9 +287,11 @@ class Level:
         """The state one step later. s is not changed."""
         s = s.copy()
         s.steps += 1
-        s.hurt = False
+        s.hurt, s.sound = False, 0
         if any(t for t, _ in s.crumbling):
             s.gone |= {c for t, c in s.crumbling if t == 1}
+            if any(t == 1 for t, _ in s.crumbling):
+                self.hear(s, "Crumble")
             s.crumbling = tuple((t - 1, c) if t else (0, None) for t, c in s.crumbling)
         self.move_foes(s)
         if self.spawns:
@@ -302,6 +313,7 @@ class Level:
                     self.begin(s)
                 else:
                     s.doing = GAME_OVER
+                    self.hear(s, "GameOver")
         elif new & SLASH:
             steps, s = s.steps, self.new_game()
             s.steps = steps
@@ -323,6 +335,7 @@ class Level:
         if s.mode == GROUND:
             if new & SLASH:
                 s.mode = SLASHING
+                self.hear(s, "Slash")
                 self.play(s, "slash")
                 if self.weapon:
                     k = self.weapon
@@ -425,10 +438,12 @@ class Level:
                 c = (s.x + dx) >> 3, (s.y + dy) >> 3
                 if c not in s.gone and self.pickups[self.tiles[c[1]][c[0]]]:
                     s.gone |= {c}
+                    self.hear(s, "Pickup")
                     self.take(s, self.pickups[self.tiles[c[1]][c[0]]])
         feet = self.at(s, s.x + 8, s.y + 20) | self.at(s, s.x + 15, s.y + 20)
         if feet & EXIT:
             s.doing = COMPLETE
+            self.hear(s, "Complete")
         elif feet & HAZARD:
             self.damage(s, 2)
         s.camera = self.camera(s.x)
@@ -466,7 +481,9 @@ class Level:
             if reach and f and not f.blink and self.spawns[f.spawn][0].does != "Swing" and overlap(reach, box(f, "bodies")):
                 f.health -= s.power
                 f.blink = HIT_TIME
+                self.hear(s, "HitEnemy")
                 if f.health <= 0:
+                    self.hear(s, "BeatEnemy")
                     s.score += self.spawns[f.spawn][0].points
                     s.foes[i] = None
                     s.status = s.status[:f.spawn] + ("beaten",) + s.status[f.spawn + 1:]

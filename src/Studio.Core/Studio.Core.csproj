@@ -11,6 +11,8 @@
     <EmbeddedResource Include="../../engine/player.asm" LogicalName="engine.player.asm" />
     <EmbeddedResource Include="../../engine/combat.asm" LogicalName="engine.combat.asm" />
     <EmbeddedResource Include="../../engine/game.asm" LogicalName="engine.game.asm" />
+    <EmbeddedResource Include="../../engine/sound.asm" LogicalName="engine.sound.asm" />
+    <EmbeddedResource Include="../../engine/output.asm" LogicalName="engine.output.asm" />
     <EmbeddedResource Include="../../samples/test-room.json" LogicalName="demo.json" />
   </ItemGroup>
 </Project>

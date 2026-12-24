@@ -11,6 +11,7 @@
     INCLUDE "format.inc"
     INCLUDE "level.inc"
     INCLUDE "sprites.inc"
+    INCLUDE "sound.inc"
 
 ROM_FONT    EQU 0x3C00
 SCREEN      EQU 0x4000
@@ -63,6 +64,9 @@ isr:
     ld sp, isr_stack - 2
     ld hl, frames
     inc (hl)
+isr_sound:
+    jp isr_done                 ; start sends a 128K to output_registers
+isr_done:
     pop af
     ld sp, (isr_sp)
     ld hl, (isr_hl)
@@ -83,18 +87,45 @@ frames:     DB 0
 start:
     di
     ld sp, stack_top
+    call find_machine
+    IF TITLE_BYTES + LEVEL_BYTES
+        ld a, (has_ay)
+        or a
+        call nz, load_music
+    ENDIF
+loaded:
+    di
     ld a, IM2_TABLE / 256
     ld i, a
     im 2
+    ld a, (has_ay)
+    or a
+    jr z, .no_ay
+    ld hl, output_registers
+    ld (isr_sound + 1), hl
+    ld a, BEAM_WAIT - AY_WAIT
+    ld (beam_wait + 1), a
+.no_ay:
+    IF HAS_PLAYER
+title_screen:
+        call show_title
+title_done:
+        di
+    ENDIF
     call draw_static
     IF HAS_PLAYER
         call new_game
+    ELSE
+level_tune:
+        ld a, LEVEL_MUSIC
+        call start_music
     ENDIF
     ei
 
 main_loop:
-    halt
+    call wait_frame
     call patch_rows             ; constant time
+beam_wait:
     ld bc, BEAM_WAIT
 .wait:
     dec bc
@@ -107,7 +138,10 @@ main_loop:
     ELSE
         call update_camera
     ENDIF
+    call update_sound
     jr main_loop
+
+    INCLUDE "output.asm"
 
 BEAM_WAIT   EQU 195             ; drawing starts just as the beam reaches the window
 
@@ -317,17 +351,25 @@ code_end:
     ASSERT code_end <= MAP
 
     ORG LOW_CODE
+    INCLUDE "sound.asm"
     INCLUDE "game.asm"
 
 ; ---------------------------------------------------------------------------
-; 10 CLEAR VAL "29695": LOAD ""CODE : RANDOMIZE USR VAL "start"
-    ORG 0x6000
-    ASSERT LOW_CODE == 29696
+    ORG SOUND_DATA
+sound_data:
+    SOUND_TABLES
+sound_data_end:
+    ASSERT sound_data_end <= LOW_CODE
+
+; 10 CLEAR VAL "24575": LOAD ""CODE : LOAD ""CODE : RANDOMIZE USR VAL "start"
+; A 128K then loads its music by itself. A 48K leaves the rest of the tape alone.
+    ORG 0x5B00
+    ASSERT SOUND_DATA == 24576
 loader:
     DB 0, 10
     DW loader_line_end - loader_line
 loader_line:
-    DB 0xFD, 0xB0, "\"29695\":", 0xEF, "\"\"", 0xAF, ":"
+    DB 0xFD, 0xB0, "\"24575\":", 0xEF, "\"\"", 0xAF, ":", 0xEF, "\"\"", 0xAF, ":"
     DB 0xF9, 0xC0, 0xB0, "\""
     DB '0' + start / 10000, '0' + start / 1000 % 10, '0' + start / 100 % 10, '0' + start / 10 % 10, '0' + start % 10
     DB "\"", 13
@@ -335,7 +377,26 @@ loader_line_end:
 
     EMPTYTAP "game.tap"
     SAVETAP "game.tap", BASIC, "loader", loader, loader_line_end - loader, 10
+    SAVETAP "game.tap", CODE, "sound", sound_data, sound_data_end - sound_data
     SAVETAP "game.tap", CODE, "game", LOW_CODE, data_end - LOW_CODE
-    ORG 0x6000
+    ORG 0x5B00
     DS loader_line_end - loader, 0
     SAVESNA "game.sna", start
+
+    IF TITLE_BYTES + LEVEL_BYTES
+        DEVICE ZXSPECTRUM128
+        IF TITLE_BYTES
+            SLOT 3
+            PAGE TITLE_MUSIC & 7
+            ORG 0xC000
+            INCBIN "title.bin"
+            SAVETAP "game.tap", HEADLESS, 0xC000, TITLE_BYTES
+        ENDIF
+        IF LEVEL_BYTES
+            SLOT 3
+            PAGE LEVEL_MUSIC & 7
+            ORG 0xC000
+            INCBIN "level.bin"
+            SAVETAP "game.tap", HEADLESS, 0xC000, LEVEL_BYTES
+        ENDIF
+    ENDIF

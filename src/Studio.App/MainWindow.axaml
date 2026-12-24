@@ -115,6 +115,9 @@
       <TabItem Header="Sprites" FontSize="16">
         <app:SpriteView x:Name="Sprites" />
       </TabItem>
+      <TabItem Header="Sound" FontSize="16">
+        <app:SoundView x:Name="Sound" />
+      </TabItem>
     </TabControl>
   </DockPanel>
 </Window>

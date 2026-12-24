@@ -47,6 +47,8 @@ public sealed class EditorSession
     public Sprite? Sprite => SelectedSprite < Project.Sprites.Count ? Project.Sprites[SelectedSprite] : null;
     public SpriteFrame? Frame => Sprite?.Frames[SelectedFrame];
     public SpriteAnimation? Animation => Sprite?.Animations.FirstOrDefault(a => a.Name == SelectedAnimation);
+    public SoundEvent SelectedEffect { get; private set; }
+    public List<SoundStep> Effect => Project.Effects[SelectedEffect];
     public bool CanUndo => _undo.Count > 0;
     public bool CanRedo => _redo.Count > 0;
     public bool IsDirty => Project.ToJson() != _saved;
@@ -78,6 +80,24 @@ public sealed class EditorSession
     {
         SelectedBlock = block;
         SelectTool(MapTool.Blocks);
+    }
+
+    public void SelectEffect(SoundEvent effect)
+    {
+        SelectedEffect = effect;
+        Changed?.Invoke();
+    }
+
+    /// <summary>New steps copy the last one.</summary>
+    public void SetEffectLength(int steps)
+    {
+        steps = Math.Clamp(steps, 0, SoundStep.MaxSteps);
+        if (steps == Effect.Count) return;
+        Edit(() =>
+        {
+            if (steps < Effect.Count) Effect.RemoveRange(steps, Effect.Count - steps);
+            while (Effect.Count < steps) Effect.Add(Effect.Count > 0 ? Effect[^1] : new SoundStep(250, 12, 0));
+        });
     }
 
     public void AddBlock() => Edit(() =>

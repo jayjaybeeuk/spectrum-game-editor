@@ -284,6 +284,56 @@ public class EditorTests
         return Task.CompletedTask;
     });
 
+    private sealed class SilentPlayer : ISoundPlayer
+    {
+        public List<int> Played { get; } = [];
+        public void Play(byte[] wav) => Played.Add(wav.Length);
+        public void Stop() { }
+    }
+
+    [Fact]
+    public Task Sounds_are_imported_shaped_and_played() => OnWindow(window =>
+    {
+        window.FindControl<TabControl>("Tabs")!.SelectedIndex = 2;
+        Dispatcher.UIThread.RunJobs();
+        var (view, session, player) = (window.FindControl<SoundView>("Sound")!, window.Session, new SilentPlayer());
+        view.Player = player;
+        T Control<T>(string name) where T : Control => view.FindControl<T>(name)!;
+        void Click(string name) => Control<Button>(name).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        var before = session.Project.ToJson();
+        Control<ComboBox>("EffectBox").SelectedItem = SoundEvent.BeatEnemy;
+        Dispatcher.UIThread.RunJobs();
+        Screenshot(window, "sound.png");
+        Assert.Equal(before, session.Project.ToJson());
+
+        // Drag along the volume row: one undo step
+        var steps = session.Effect.ToList();
+        var volume = EffectCanvas.Gap * 2 + EffectCanvas.PitchHeight;
+        Drag(window, Control<EffectCanvas>("Shape"), new Point(5, volume + 2), new Point(65, volume + 2));
+        Assert.All(session.Effect.Take(4), s => Assert.Equal(15, s.Volume));
+        Assert.Equal(steps[0].Tone, session.Effect[0].Tone);
+        session.Undo();
+        Assert.Equal(before, session.Project.ToJson());
+        Drag(window, Control<EffectCanvas>("Shape"), new Point(5, EffectCanvas.Gap + EffectCanvas.PitchHeight - 1), new Point(6, EffectCanvas.Gap + EffectCanvas.PitchHeight - 1));
+        Assert.Equal(0, session.Effect[0].Tone);
+        Control<NumericUpDown>("StepCount").Value = 9;
+        Assert.Equal(9, session.Effect.Count);
+
+        foreach (var name in new[] { "PlayTitle", "PlayTitleBeeper", "PlayLevel", "PlayEffect", "PlayEffectBeeper" }) Click(name);
+        Assert.Equal(5, player.Played.Count);
+        Click("RemoveTitle");
+        Assert.Null(session.Project.TitleTune);
+        Assert.False(Control<Button>("PlayTitle").IsEnabled);
+        view.Import(Path.Combine(SoundTests.Root(), "samples", "music", "level.ym"), title: true);
+        Assert.Equal("Into the Ruins", session.Project.TitleTune!.Name);
+        view.Import(Path.Combine(SoundTests.Root(), "env.sh"), title: true);
+        Assert.Contains("not a YM or PSG", window.FindControl<TextBox>("Log")!.Text);
+        Assert.Equal("Into the Ruins", session.Project.TitleTune!.Name);
+        while (session.CanUndo) session.Undo();
+        Assert.Equal(before, session.Project.ToJson());
+        return Task.CompletedTask;
+    });
+
     [Fact]
     public Task Looking_at_every_sprite_changes_nothing() => OnWindow(window =>
     {

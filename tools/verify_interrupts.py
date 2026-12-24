@@ -2,12 +2,15 @@
 that the finished picture, and the sprite data it came from, never change.
 
 usage: verify_interrupts.py GAME.sym GAME.sna [ROW ...]      background rows, default 0 7 13
-       verify_interrupts.py GAME.sym GAME.sna sprites I/N    every sprite instruction, part I of N"""
+       verify_interrupts.py GAME.sym GAME.sna sprites I/N    every sprite instruction, part I of N
+End with "ay" to run it as a 128K does."""
 import re
 import sys
 from skoolkit.cmiosimulator import CMIOSimulator
 from skoolkit.simutils import IFF, PC, from_snapshot
 from skoolkit.snapshot import Snapshot
+
+from zx import read_symbols, to_main_loop
 
 LEFT, RIGHT = 3, 29
 
@@ -23,22 +26,28 @@ class Tracer:
 
 
 def main():
-    sym = dict((n, int(v, 16)) for n, _, v in (l.partition(": EQU ") for l in open(sys.argv[1])) if v)
+    # As on a 128K, the interrupt sends registers to the sound chip.
+    ay = sys.argv[-1] == "ay" and sys.argv.pop()
+    sym = read_symbols(sys.argv[1])
     sprites = sys.argv[3:4] == ["sprites"]
     rows = [] if sprites else [int(a) for a in sys.argv[3:]] or [0, 7, 13]
     sim = from_snapshot(CMIOSimulator, Snapshot.get(sys.argv[2]))
     tracer = Tracer()
     sim.set_tracer(tracer)
     r, mem = sim.registers, sim.memory
-    while r[PC] != sym["main_loop"]:
-        sim.run(r[PC])
+    if ay:
+        while r[PC] != sym["loaded"]:
+            sim.run(r[PC])
+        mem[sym["has_ay"]] = 1
+        mem[sym["level_tune"] + 1] = 0          # there is no bank to read it from here
+    to_main_loop(sim, sym)
     loops = 0
     # With sprites, go on until the weapon is out and both caches are full.
     while r[PC] != sym["render"] or (sprites and not mem[sym["weapon"] + 5]):
-        # step over HALT by hand
+        # step over the wait for an interrupt by hand
         pc = r[PC]
         if pc == sym["main_loop"]:
-            r[PC] = pc + 1
+            r[PC] = pc + 3
             loops += 1
             tracer.slash = sprites and loops > 2    # a key held as the level starts is ignored
             assert loops < 50, "the weapon never came out"
