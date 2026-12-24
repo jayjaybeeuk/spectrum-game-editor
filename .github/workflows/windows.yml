@@ -1,10 +1,11 @@
 # Makes the Windows package on Windows, then tries it on a second machine that has had nothing installed for it.
-# Runs by hand, or for a tag such as v0.7.
+# Runs by hand, or as part of release.yml.
 name: Windows package
 on:
   workflow_dispatch:
-  push:
-    tags: ["v*"]
+  workflow_call:
+    inputs:
+      version: { type: string, default: "" }    # such as 0.8
 permissions:
   contents: read
 jobs:
@@ -19,6 +20,7 @@ jobs:
         run: curl -fsSLo sjasmplus.zip https://github.com/z00m128/sjasmplus/releases/download/v1.24.1/sjasmplus-1.24.1.win.zip
       - name: Package
         run: tools/package-windows.sh sjasmplus.zip
+        env: { STUDIO_VERSION: "${{ inputs.version }}" }
       - name: Editor and build tests
         run: SPECTRUM_STUDIO_SJASMPLUS="$(cygpath -w "$PWD/dist/SpectrumStudio/sjasmplus.exe")" dotnet test tests/Studio.Tests
       - uses: actions/upload-artifact@v4
