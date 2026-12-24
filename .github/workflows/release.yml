@@ -1,10 +1,13 @@
 # Builds the Windows and macOS apps, tries each on a second machine, then puts them in a draft GitHub release.
-# To make one: git tag v0.8 && git push origin v0.8. Nobody else sees the draft until you publish it.
-# Without a tag (by hand, or a pull request that changes the packaging) it does everything but the release.
+# Each merge into main gets the next version, 0.8.1 after 0.8.0, and a tag for it.
+# For a bigger step, push the tag yourself: git tag v0.9 && git push origin v0.9. Later merges carry on from there.
+# Nobody else sees a draft until you publish it.
+# By hand, or for a pull request that changes the packaging, it does everything but the tag and the release.
 name: Release
 on:
   push:
-    tags: ["v[0-9]*"]
+    branches: [main]
+    tags: ["v[0-9]*"]      # those pushed by people: GitHub does not start a workflow for the tags made below
   workflow_dispatch:
   pull_request:
     paths:
@@ -14,25 +17,47 @@ on:
       - packaging/**
       - tools/package-*.sh
       - tools/get-sjasmplus.sh
+      - tools/next-version.sh
       - src/**/*.csproj
 permissions:
   contents: read
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.event_name == 'push' && github.sha || github.ref }}   # no merge waits for, or replaces, another
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   version:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: write
     outputs:
-      version: ${{ steps.version.outputs.version }}
+      version: ${{ steps.tagged.outputs.version || steps.merged.outputs.version }}
     steps:
-      - id: version
+      - id: tagged
         if: github.ref_type == 'tag'
         env: { TAG: "${{ github.ref_name }}" }
         run: |
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?(-[0-9A-Za-z.]+)?$ ]] || { echo "::error::$TAG is not a version such as v0.8, v0.8.1 or v0.8-beta1"; exit 1; }
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with: { fetch-depth: 0 }
+      - id: merged
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          for _ in 1 2 3 4 5; do                    # another merge may take the version first
+            git fetch -q --tags origin
+            VERSION=$(tools/next-version.sh)
+            git tag "v$VERSION" 2>/dev/null || true # it is there already when this job is run again
+            if git push origin "refs/tags/v$VERSION"; then
+              echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+              echo "Version $VERSION" >> "$GITHUB_STEP_SUMMARY"
+              exit
+            fi
+            git tag -d "v$VERSION"
+            sleep 2
+          done
+          echo "::error::Could not tag this commit with a version"; exit 1
 
   windows:
     needs: version
@@ -46,7 +71,7 @@ jobs:
 
   release:
     needs: [version, windows, macos]
-    if: github.ref_type == 'tag'
+    if: needs.version.outputs.version != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -54,7 +79,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TAG: ${{ github.ref_name }}
+      TAG: v${{ needs.version.outputs.version }}
     steps:
       - uses: actions/download-artifact@v4
         with: { pattern: SpectrumStudio-*, path: downloaded }
