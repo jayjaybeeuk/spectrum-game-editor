@@ -12,7 +12,8 @@ namespace Studio.Tests;
 public class EditorTests
 {
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App.App>()
-        .UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
+        .UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+        .WithInterFont(); // as the app does, so text is the same size on every system
 
     private static readonly HeadlessUnitTestSession Ui = HeadlessUnitTestSession.StartNew(typeof(EditorTests));
 

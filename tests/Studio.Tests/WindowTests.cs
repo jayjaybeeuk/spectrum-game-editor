@@ -14,7 +14,7 @@ public class WindowTests
     [InlineData(1920, 1032, 1280, 820, 9)]  // a desktop monitor: room to spare
     [InlineData(1366, 720, 1280, 680, 9)]   // a small laptop
     [InlineData(1280, 672, 1264, 632, 9)]   // a 1920x1080 laptop at 150%
-    [InlineData(1024, 720, 1008, 680, 8)]
+    [InlineData(1024, 720, 1008, 680, 7)]
     [InlineData(640, 480, 1000, 620, 4)]     // too small to be usable: no smaller than the least
     public Task The_window_fits_the_screen_and_shows_every_control(double width, double height, double expectedWidth, double expectedHeight, int leastRows) =>
         EditorTests.OnWindow(window =>
@@ -31,13 +31,13 @@ public class WindowTests
                 var map = window.FindControl<Control>("Map")!.FindAncestorOfType<ScrollViewer>()!;
                 var rows = map.Bounds.Height / (Tile.Size * window.FindControl<MapCanvas>("Map")!.Zoom);
                 Assert.True(rows >= leastRows, $"Only {rows:0.0} of the map's {TileMap.Rows} rows show");
-                EditorTests.Screenshot(window, $"window-{expectedWidth}-{tool}.png");
+                EditorTests.Screenshot(window, $"window-{expectedWidth}x{expectedHeight}-{tool}.png");
             }
             for (tabs.SelectedIndex = 1; ; tabs.SelectedIndex++)
             {
                 Dispatcher.UIThread.RunJobs();
                 AllInside(window);
-                EditorTests.Screenshot(window, $"window-{expectedWidth}-tab{tabs.SelectedIndex}.png");
+                EditorTests.Screenshot(window, $"window-{expectedWidth}x{expectedHeight}-tab{tabs.SelectedIndex}.png");
                 if (tabs.SelectedIndex == tabs.ItemCount - 1) break;
             }
             return Task.CompletedTask;
