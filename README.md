@@ -6,6 +6,20 @@ with a player, a weapon and three enemies on screen. The player walks, jumps, cr
 fights through up to 16 levels made in the studio, with hazards, pickups, health, lives, a score and bosses.
 A 128K has music and effects on its sound chip. A 48K has beeper effects and a title tune.
 
+![The demo's first level being played](docs/images/playing.gif)
+
+| The Deep Caves | The Castle | The Horned King |
+|---|---|---|
+| ![A cave with a ladder, treasure and a bat](docs/images/caves.png) | ![A castle with skeletons, spikes and a potion](docs/images/castle.png) | ![The player jumping over a skull thrown by the boss](docs/images/boss.png) |
+
+These are the demo game's own frames, from a simulated 128K. This is the studio that made it:
+
+![The Level tab, with tiles, blocks and the map](docs/images/studio-level.png)
+
+| Sprites | Sound |
+|---|---|
+| ![The Sprites tab, with a frame, its body box and an animation](docs/images/studio-sprites.png) | ![The Sound tab, with music and the shape of an effect](docs/images/studio-sound.png) |
+
 | Folder | Contents |
 |---|---|
 | `src/Studio.App` | Avalonia editor |
@@ -14,6 +28,7 @@ A 128K has music and effects on its sound chip. A 48K has beeper effects and a t
 | `samples/music` | The demo's tunes, made by `tools/make_demo_music.py` |
 | `engine` | Z80 engine (sjasmplus syntax) |
 | `tools` | Checks against a simulated Spectrum, and the Windows packaging |
+| `docs/images` | The pictures above |
 | `docs/RELEASE-CHECK.md` | What to check on a real PC and a real Spectrum |
 
 ## Set up (macOS)

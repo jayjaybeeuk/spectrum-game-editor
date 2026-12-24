@@ -5,12 +5,7 @@
 ;
 ; The boss walks towards the player, stops, winds up and throws. Shots go by turns low, to
 ; jump over, and high, to crouch under. Below half its health it waits less between them.
-BOSS        EQU enemies
-BOSS_SLOT   EQU slots
-BOSS_TOP    EQU enemies + E_SIZE
-TOP_SLOT    EQU slots + S_SIZE
-SHOT        EQU enemies + E_SIZE * 2
-SHOT_SLOT   EQU slots + S_SIZE * 2
+; BOSS, BOSS_TOP and SHOT are defined in sprites.asm, after the data they name.
 
 ; S_PHASE counts down through these
 ATTACK_STEPS    EQU 24          ; from winding up to walking again

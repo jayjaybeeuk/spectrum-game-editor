@@ -1,6 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:app="using:Studio.App" x:Class="Studio.App.SoundView">
-  <ScrollViewer>
+  <ScrollViewer HorizontalScrollBarVisibility="Auto">
     <StackPanel Orientation="Horizontal" Margin="16,12" Spacing="32">
       <StackPanel Width="380" Spacing="10">
         <TextBlock Text="Title music" FontWeight="Bold" />

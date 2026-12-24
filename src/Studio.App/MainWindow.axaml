@@ -1,9 +1,9 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:app="using:Studio.App" x:Class="Studio.App.MainWindow"
-        Width="1280" Height="820" MinWidth="1080" MinHeight="620" Title="Spectrum Studio">
+        Width="1280" Height="820" MinWidth="1000" MinHeight="620" WindowStartupLocation="CenterScreen" Title="Spectrum Studio">
   <DockPanel>
     <Border DockPanel.Dock="Top" Background="#222" Padding="8">
-      <StackPanel Orientation="Horizontal" Spacing="6">
+      <WrapPanel ItemSpacing="6" LineSpacing="6">
         <Button x:Name="NewButton" Content="New" />
         <Button x:Name="OpenButton" Content="Open…" HotKey="Ctrl+O" />
         <Button x:Name="SaveButton" Content="Save" HotKey="Ctrl+S" />
@@ -17,9 +17,11 @@
         <Button x:Name="TestLevelButton" Content="Test this level" HotKey="F6" />
         <Button x:Name="EmulatorButton" Content="Choose emulator…" />
         <Border Width="12" />
-        <TextBlock Text="Game title" VerticalAlignment="Center" />
-        <TextBox x:Name="ProjectName" Width="230" />
-      </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <TextBlock Text="Game title" VerticalAlignment="Center" />
+          <TextBox x:Name="ProjectName" Width="230" />
+        </StackPanel>
+      </WrapPanel>
     </Border>
 
     <Border DockPanel.Dock="Bottom" Background="#222" Padding="12,8">
@@ -78,7 +80,7 @@
               <Button x:Name="LaterButton" Content="Later" />
               <Button x:Name="DeleteLevelButton" Content="Delete" />
             </WrapPanel>
-            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="0,0,0,6" Height="34">
+            <WrapPanel DockPanel.Dock="Top" ItemSpacing="10" LineSpacing="6" Margin="0,0,0,6" MinHeight="34">
               <RadioButton x:Name="TilesTool" Content="Tiles" GroupName="MapTool" IsChecked="True" />
               <RadioButton x:Name="BlocksTool" Content="Blocks" GroupName="MapTool" />
               <RadioButton x:Name="EnemiesTool" Content="Enemies" GroupName="MapTool" />
@@ -95,7 +97,7 @@
                 <TextBlock Text="right" VerticalAlignment="Center" />
                 <NumericUpDown x:Name="PatrolRight" Minimum="0" Maximum="255" FormatString="0" Width="110" />
               </StackPanel>
-            </StackPanel>
+            </WrapPanel>
             <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12" Margin="0,0,0,6">
               <TextBlock x:Name="ToolHint" Opacity="0.7" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
               <CheckBox x:Name="GridBox" Grid.Column="1" Content="Grid" IsChecked="True" />

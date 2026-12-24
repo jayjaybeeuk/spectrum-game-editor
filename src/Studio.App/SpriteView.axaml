@@ -49,7 +49,7 @@
     <TextBlock x:Name="EmptyText" DockPanel.Dock="Top" Margin="16" IsVisible="False"
                Text="This project has no sprites. Add a player first: the engine needs one before it shows enemies." />
 
-    <ScrollViewer x:Name="Editor">
+    <ScrollViewer x:Name="Editor" HorizontalScrollBarVisibility="Auto">
       <StackPanel Orientation="Horizontal" Margin="16,12" Spacing="24">
         <StackPanel Spacing="8" Width="400">
           <StackPanel Orientation="Horizontal" Spacing="10">

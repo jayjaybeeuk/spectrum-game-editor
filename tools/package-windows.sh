@@ -22,9 +22,10 @@ fi
 
 dotnet publish src/Studio.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:DebugType=none -o "$WORK/app" -v q
 rm -rf "$OUT"                                   # only ever holds what this script puts there
-mkdir -p "$OUT/samples/music" "$OUT/licences"
+mkdir -p "$OUT/samples/music" "$OUT/licences" "$OUT/docs/images"
 cp "$WORK"/app/*.exe "$WORK"/app/*.dll "$OUT"   # leaves out the debug symbols
 cp packaging/START-HERE.txt THIRD-PARTY.md README.md "$OUT"
+cp docs/images/* "$OUT/docs/images"           # README.md shows them
 cp samples/test-room.json "$OUT/samples"
 cp samples/music/*.ym "$OUT/samples/music"
 cp packaging/licences/* "$OUT/licences"

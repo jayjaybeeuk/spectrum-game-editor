@@ -2,3 +2,4 @@
 * text=auto eol=lf
 *.ym binary
 *.png binary
+*.gif binary

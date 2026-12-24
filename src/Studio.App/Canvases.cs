@@ -225,8 +225,20 @@ public sealed class BlockCanvas : SessionCanvas
 /// <summary>The level, edited with the session's current tool.</summary>
 public sealed class MapCanvas : SessionCanvas
 {
-    public const int Zoom = 3;
-    private const int CellSize = Tile.Size * Zoom;
+    /// <summary>Screen pixels for each Spectrum pixel.</summary>
+    public int Zoom
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            InvalidateMeasure();
+            InvalidateVisual();
+        }
+    } = 3;
+
+    private int CellSize => Tile.Size * Zoom;
     private WriteableBitmap? _image;
     private bool _dragging;
     private bool _showGrid = true;
@@ -317,7 +329,7 @@ public sealed class MapCanvas : SessionCanvas
             DrawSprite(context, player, level.Start, Session.Tool == MapTool.Start ? Brushes.LimeGreen : null);
     }
 
-    private static void DrawSprite(DrawingContext context, Sprite sprite, Cell at, IBrush? highlight)
+    private void DrawSprite(DrawingContext context, Sprite sprite, Cell at, IBrush? highlight)
     {
         var frame = sprite.Frames[0];
         using var image = Draw(sprite.Width, sprite.Height,

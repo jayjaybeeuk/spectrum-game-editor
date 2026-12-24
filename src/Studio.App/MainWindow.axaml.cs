@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
@@ -17,11 +18,15 @@ public partial class MainWindow : Window
     private bool _refreshing;
     private bool _closeConfirmed;
 
+    /// <summary>What the title bar and borders add to the window's own size, at most.</summary>
+    private static readonly Size Frame = new(16, 40);
+
     public MainWindow() : this(null) { }
 
     public MainWindow(string? path)
     {
         InitializeComponent();
+        if ((Screens.ScreenFromWindow(this) ?? Screens.Primary) is { } screen) FitTo(screen.WorkingArea.Size.ToSize(screen.Scaling));
         Session = new EditorSession(DemoProject.Create());
 
         NewButton.Click += async (_, _) => { if (await ConfirmDiscard()) Use(new EditorSession(DemoProject.CreateEmpty())); };
@@ -106,6 +111,22 @@ public partial class MainWindow : Window
         Sound.Report = message => Log.Text = message;
         Use(Session);
         if (path is not null) OpenPath(path);
+    }
+
+    /// <summary>A short window gives the map more room: a smaller log, and tiles at two thirds of the size.</summary>
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        var small = e.NewSize.Height < 760;
+        Map.Zoom = small ? 2 : 3;
+        Log.Height = small ? 40 : 72;
+    }
+
+    /// <summary>Opens no larger than the screen, less its taskbar.</summary>
+    public void FitTo(Size available)
+    {
+        Width = Math.Min(Width, Math.Max(MinWidth, available.Width - Frame.Width));
+        Height = Math.Min(Height, Math.Max(MinHeight, available.Height - Frame.Height));
     }
 
     public EditorSession Session { get; private set; }

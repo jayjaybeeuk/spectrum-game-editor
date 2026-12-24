@@ -1042,6 +1042,14 @@ list_ptr:   DW display_list
 steps:      DB 0
 
 enemies:    DS ENEMY_COUNT * E_SIZE
+    IF HAS_BOSS
+BOSS        EQU enemies
+BOSS_SLOT   EQU slots
+BOSS_TOP    EQU enemies + E_SIZE
+TOP_SLOT    EQU slots + S_SIZE
+SHOT        EQU enemies + E_SIZE * 2
+SHOT_SLOT   EQU slots + S_SIZE * 2
+    ENDIF
 player:     DW 0
             DB 0, 0, 0, 1
             DW player_frames, 0
