@@ -5,15 +5,19 @@
 # Without it the package lacks its assembler, and cannot build games until sjasmplus.exe is put beside the app.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-[ -f env.sh ] && . ./env.sh
+[ -d /opt/homebrew/opt/dotnet@10 ] && . ./env.sh       # only a Mac with Homebrew needs it
 SJASMPLUS_SHA256=00e8daabdc27903229d9cfe894e3efed371190cbf0348de0553ba291fdbcc2e4
 OUT=dist/SpectrumStudio
 WORK=$(mktemp -d)
 sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
+unpack() { # zip, folder. Git Bash on Windows has no unzip, but Windows has its own tar, which reads zips
+  mkdir -p "$2"
+  if command -v unzip >/dev/null; then unzip -q "$1" -d "$2"; else "${SYSTEMROOT:-C:/Windows}/System32/tar.exe" -xf "$1" -C "$2"; fi
+}
 
 if [ $# -gt 0 ]; then
   [ "$(sha256 "$1")" = $SJASMPLUS_SHA256 ] || { echo "$1 is not the official sjasmplus 1.24.1 zip: its checksum is wrong." >&2; exit 1; }
-  unzip -q "$1" -d "$WORK/sjasmplus"
+  unpack "$1" "$WORK/sjasmplus"
 fi
 
 dotnet publish src/Studio.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:DebugType=none -o "$WORK/app" -v q
