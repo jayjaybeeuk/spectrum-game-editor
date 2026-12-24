@@ -34,8 +34,7 @@ These are the demo game's own frames, from a simulated 128K. This is the studio 
 ## Set up (macOS)
 
     brew install dotnet@10
-    git clone --branch v1.24.1 --recurse-submodules https://github.com/z00m128/sjasmplus .toolchain/sjasmplus-src
-    make -C .toolchain/sjasmplus-src
+    tools/get-sjasmplus.sh      # downloads and builds the assembler
 
 To work on it in Windows, install the .NET 10 SDK and put `sjasmplus.exe` on PATH or beside the app.
 `SPECTRUM_STUDIO_SJASMPLUS` can point to it anywhere else.
@@ -57,7 +56,9 @@ The "Windows package" workflow on GitHub does the same on Windows, then tries th
 SPACE starts the game from the title screen. O and P walk, Q jumps and climbs up, A crouches and climbs down, and SPACE slashes.
 Hold Q while falling to grab a ladder or rope. On a swinging rope, press Q again to jump off or A to let go.
 
-`tools/verify.sh` also needs SkoolKit: `python3 -m venv .toolchain/py && .toolchain/py/bin/pip install skoolkit pillow`
+`tools/verify.sh` also needs SkoolKit: `python3 -m venv .toolchain/py && .toolchain/py/bin/pip install -r tools/requirements.txt`
+
+GitHub runs both sets of checks for every pull request, and again when it is merged.
 
 ## Building a game
 

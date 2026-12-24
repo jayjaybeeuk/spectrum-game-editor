@@ -91,7 +91,7 @@ public sealed class SpriteCanvas : SessionCanvas
         else
         {
             if (Tool == SpriteTool.Body) frame.Hurtbox = null; else frame.Hitbox = null;
-            Session.TouchSprites();
+            Session.Touch(Parts.Sprites);
         }
     }
 
@@ -115,7 +115,7 @@ public sealed class SpriteCanvas : SessionCanvas
         if (Session?.Frame is not { } frame || at.X < 0 || at.Y < 0 || at.X >= frame.Width || at.Y >= frame.Height
             || frame[at.X, at.Y] == _painting) return;
         frame[at.X, at.Y] = _painting!.Value;
-        Session.TouchSprites();
+        Session.Touch(Parts.Sprites);
     }
 
     private void SetBox(SpriteFrame frame, (int X, int Y) from, (int X, int Y) to)
@@ -125,7 +125,7 @@ public sealed class SpriteCanvas : SessionCanvas
         var (left, top) = (Math.Min(X(from.X), X(to.X)), Math.Min(Y(from.Y), Y(to.Y)));
         var box = new Box(left, top, Math.Abs(X(from.X) - X(to.X)) + 1, Math.Abs(Y(from.Y) - Y(to.Y)) + 1);
         if (Tool == SpriteTool.Body) frame.Hurtbox = box; else frame.Hitbox = box;
-        Session!.TouchSprites();
+        Session!.Touch(Parts.Sprites);
     }
 }
 

@@ -37,7 +37,7 @@ try
             return Fail(usage);
     }
 }
-catch (Exception e) when (e is IOException or InvalidDataException or System.Text.Json.JsonException or ArgumentException or UnauthorizedAccessException)
+catch (Exception e) when (e is IOException or InvalidDataException or System.Text.Json.JsonException or ArgumentException or FormatException or UnauthorizedAccessException)
 {
     return Fail(e.Message);
 }

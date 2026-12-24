@@ -81,7 +81,7 @@ public static class GameBuilder
         if (sound.Problem is { } silent) return Fail(silent);
 
         var banks = new BankPacker();
-        var tuneSizes = sound.Tunes.Select(t => SoundCompiler.Pack(t).Length).ToList();
+        var tuneSizes = sound.Tunes.Select(SoundCompiler.PackedSize).ToList();
         var blocks = levels.SelectMany(l => l.Blocks).ToList();
         if (banks.Place(tuneSizes, BankPacker.MusicBanks) is not { } tunePlaces
             || banks.Place([.. blocks.Select(b => b.Packed.Bytes.Length)], BankPacker.LevelBanks) is not { } blockPlaces)

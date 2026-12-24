@@ -104,7 +104,7 @@ public sealed class TileCanvas : SessionCanvas
         var (x, y) = ((int)Math.Floor(at.X / Zoom), (int)Math.Floor(at.Y / Zoom));
         if (Session is null || x is < 0 or >= Tile.Size || y is < 0 or >= Tile.Size || Session.Tile[x, y] == _ink) return;
         Session.Tile[x, y] = _ink!.Value;
-        Session.Touch();
+        Session.Touch(Parts.Tiles);
     }
 }
 
@@ -240,6 +240,7 @@ public sealed class MapCanvas : SessionCanvas
 
     private int CellSize => Tile.Size * Zoom;
     private WriteableBitmap? _image;
+    private int _drawn; // the version of the tiles and map in the image
     private bool _dragging;
     private bool _showGrid = true;
     private bool _showBehaviour;
@@ -278,15 +279,15 @@ public sealed class MapCanvas : SessionCanvas
         _ => Colors.Transparent,
     };
 
-    protected override void Refresh()
+    /// <summary>The whole map, drawn again only when it is on show and has changed.</summary>
+    private WriteableBitmap Image(EditorSession session)
     {
-        if (Session is { } session)
-        {
-            var (tiles, map) = (session.Project.Tiles, session.Level.Map);
-            _image?.Dispose();
-            _image = Draw(map.Columns * 8, TileMap.Rows * 8, (x, y) => TilePixel(tiles[map[x / 8, y / 8]], x % 8, y % 8));
-        }
-        base.Refresh();
+        var version = session.Version(Parts.Tiles | Parts.Map);
+        if (_image is not null && _drawn == version) return _image;
+        var (tiles, map) = (session.Project.Tiles, session.Level.Map);
+        _image?.Dispose();
+        _drawn = version;
+        return _image = Draw(map.Columns * 8, TileMap.Rows * 8, (x, y) => TilePixel(tiles[map[x / 8, y / 8]], x % 8, y % 8));
     }
 
     protected override Size MeasureOverride(Size available) =>
@@ -294,10 +295,10 @@ public sealed class MapCanvas : SessionCanvas
 
     public override void Render(DrawingContext context)
     {
-        if (Session is null || _image is null) return;
+        if (Session is null) return;
         var (project, level) = (Session.Project, Session.Level);
         var (width, height) = (level.Map.Columns * CellSize, TileMap.Rows * CellSize);
-        context.DrawImage(_image, new Rect(0, 0, width, height));
+        context.DrawImage(Image(Session), new Rect(0, 0, width, height));
         if (ShowBehaviour)
             for (var c = 0; c < level.Map.Columns; c++)
                 for (var r = 0; r < TileMap.Rows; r++)
@@ -394,7 +395,7 @@ public sealed class MapCanvas : SessionCanvas
             case MapTool.Start: Session.MoveStart(cell); break;
             case MapTool.Tiles when Session.Level.Map[cell.Column, cell.Row] != Session.SelectedTile:
                 Session.Level.Map[cell.Column, cell.Row] = (byte)Session.SelectedTile;
-                Session.Touch();
+                Session.Touch(Parts.Map);
                 break;
         }
     }

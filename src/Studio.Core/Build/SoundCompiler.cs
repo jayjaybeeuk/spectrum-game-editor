@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using Studio.Core.Model;
 
@@ -20,7 +21,7 @@ public static class SoundCompiler
     {
         var messages = new List<string>();
         var tunes = project.Levels.Select(l => l.Tune).Prepend(project.TitleTune).OfType<Tune>().Distinct(Tune.SameSound).ToList();
-        var sizes = tunes.Select(t => Pack(t).Length).ToList();
+        var sizes = tunes.Select(PackedSize).ToList();
         for (var i = 0; i < tunes.Count; i++)
         {
             if (sizes[i] > EngineFormat.BankSize)
@@ -101,8 +102,36 @@ public static class SoundCompiler
     public static double NoteHertz(int note) => 440 * Math.Pow(2, (note - 69) / 12.0);
     private static int NoteStep(int note) => note == 0 ? 0 : (int)Math.Round(NoteHertz(note) * 65536 * NoteLoop / Clock);
 
-    /// <summary>Each frame holds only the registers that change, and runs of frames heard before are played again from there.</summary>
+    /// <param name="Addresses">Where the bytes hold an address, counted from the start of the tune.</param>
+    private sealed record PackedTune(byte[] Bytes, int[] Addresses);
+
+    // Packing a long tune takes a moment and gives the same bytes every time, but for where they are put.
+    private const int MostRemembered = 64;
+    private static readonly ConcurrentDictionary<Tune, Lazy<PackedTune>> Remembered = new(Tune.SameSound);
+
+    private static PackedTune PackOnce(Tune tune)
+    {
+        if (Remembered.Count >= MostRemembered) Remembered.Clear();
+        return Remembered.GetOrAdd(tune, t => new Lazy<PackedTune>(() => PackFromZero(t))).Value;
+    }
+
+    public static int PackedSize(Tune tune) => PackOnce(tune).Bytes.Length;
+
+    /// <summary>The tune as the engine plays it from an address.</summary>
     public static byte[] Pack(Tune tune, int bankAddress = EngineFormat.BankAddress)
+    {
+        var (packed, addresses) = PackOnce(tune);
+        var bytes = (byte[])packed.Clone();
+        foreach (var at in addresses)
+        {
+            var address = bankAddress + (bytes[at] | bytes[at + 1] << 8);
+            (bytes[at], bytes[at + 1]) = ((byte)address, (byte)(address >> 8));
+        }
+        return bytes;
+    }
+
+    /// <summary>Each frame holds only the registers that change, and runs of frames heard before are played again from there.</summary>
+    private static PackedTune PackFromZero(Tune tune)
     {
         byte[] silence = [0, 0, 0, 0, 0, 0, 0, 0x3F, 0, 0, 0, 0, 0, 0];
         var frames = new byte[tune.Frames][];
@@ -119,7 +148,13 @@ public static class SoundCompiler
         var address = Enumerable.Repeat(-1, frames.Length).ToArray(); // where a frame is written out in full
         var places = new Dictionary<int, List<int>>();
         var loop = 0;
-        void Address(int offset) { output.Add((byte)(bankAddress + offset)); output.Add((byte)(bankAddress + offset >> 8)); }
+        var addresses = new List<int>();
+        void Address(int offset)
+        {
+            addresses.Add(output.Count);
+            output.Add((byte)offset);
+            output.Add((byte)(offset >> 8));
+        }
         for (var f = 0; f < frames.Length;)
         {
             if (f == tune.LoopFrame) loop = output.Count;
@@ -147,7 +182,7 @@ public static class SoundCompiler
         }
         output.Add(0xFF);
         Address(loop);
-        return [.. output];
+        return new([.. output], [.. addresses]);
     }
 
     private static byte[] Changes(ReadOnlySpan<byte> now, byte[] before, byte[] orBefore)

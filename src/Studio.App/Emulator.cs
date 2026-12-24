@@ -8,30 +8,37 @@ public static class Emulator
 {
     private sealed record Settings(string? EmulatorPath);
 
-    private static string SettingsFile => System.IO.Path.Combine(
+    private static string? _chosen;
+
+    public static string SettingsFile { get; set; } = System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SpectrumStudio", "settings.json");
 
+    /// <summary>Setting it can fail to save, but it still counts until the studio closes.</summary>
     public static string? Path
     {
         get
         {
+            if (_chosen is not null) return _chosen;
             try { return JsonSerializer.Deserialize<Settings>(File.ReadAllText(SettingsFile))?.EmulatorPath; }
             catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return null; }
         }
         set
         {
+            _chosen = value;
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(SettingsFile)!);
             File.WriteAllText(SettingsFile, JsonSerializer.Serialize(new Settings(value)));
         }
     }
 
-    public static bool IsConfigured => Path is { } path && (File.Exists(path) || Directory.Exists(path));
+    public static bool IsConfigured => Path is { } path && (File.Exists(path) || IsMacApp(path));
+
+    /// <summary>A macOS application is a folder.</summary>
+    private static bool IsMacApp(string path) => OperatingSystem.IsMacOS() && Directory.Exists(path);
 
     public static void Launch(string tape)
     {
         var emulator = Path ?? throw new InvalidOperationException("No emulator has been chosen.");
-        // A macOS application is a folder, so it has to be started through "open".
-        var info = Directory.Exists(emulator)
+        var info = IsMacApp(emulator)
             ? new ProcessStartInfo("open", ["-a", emulator, tape])
             : new ProcessStartInfo(emulator, [tape]);
         info.UseShellExecute = false;

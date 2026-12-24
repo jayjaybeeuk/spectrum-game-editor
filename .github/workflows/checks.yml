@@ -1,0 +1,38 @@
+# Runs every test and check for each pull request, and again once it is in main.
+name: Checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:                  # a newer push to a pull request replaces the run before it
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  tests:
+    name: Editor and build tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - uses: actions/cache@v4
+        with: { path: .toolchain/sjasmplus-src/sjasmplus, key: "sjasmplus-${{ runner.os }}-${{ hashFiles('tools/get-sjasmplus.sh') }}" }
+      - run: tools/get-sjasmplus.sh
+      - run: dotnet test tests/Studio.Tests
+
+  engine:
+    name: Engine on a simulated Spectrum
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - uses: actions/cache@v4
+        with: { path: .toolchain/sjasmplus-src/sjasmplus, key: "sjasmplus-${{ runner.os }}-${{ hashFiles('tools/get-sjasmplus.sh') }}" }
+      - run: tools/get-sjasmplus.sh
+      - run: python3 -m venv .toolchain/py && .toolchain/py/bin/pip install -r tools/requirements.txt
+      - run: tools/verify.sh

@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.VisualTree;
 using Studio.Core.Model;
 
 namespace Studio.App;
@@ -63,6 +64,7 @@ public partial class SpriteView : UserControl
         };
         AddStep.Click += (_, _) => Session?.AddStep();
         RemoveStep.Click += (_, _) => Session?.RemoveStep();
+        AttachedToVisualTree += (_, _) => Refresh();
         Duration.ValueChanged += (_, _) => { if (!_refreshing && Duration.Value is { } value) Session?.SetStepDuration((int)value); };
     }
 
@@ -86,7 +88,7 @@ public partial class SpriteView : UserControl
 
     private void Refresh()
     {
-        if (Session is not { } session) return;
+        if (Session is not { } session || !this.IsAttachedToVisualTree()) return; // on another tab
         _refreshing = true;
         var names = session.Project.Sprites.Select(s => $"{s.Name} ({s.Role.ToString().ToLowerInvariant()})").ToList();
         if (SpriteList.ItemsSource is not List<string> shown || !shown.SequenceEqual(names)) SpriteList.ItemsSource = names;
@@ -100,9 +102,7 @@ public partial class SpriteView : UserControl
             if (SpriteName.Text != sprite.Name) SpriteName.Text = sprite.Name;
             SizeText.Text = $"{sprite.Width} x {sprite.Height} pixels";
             OutlineBox.IsChecked = sprite.Outline;
-            OffsetXPanel.IsVisible = sprite.Role == SpriteRole.Weapon;
-            OffsetYPanel.IsVisible = sprite.Role is SpriteRole.Weapon or SpriteRole.Enemy;
-            OffsetYLabel.Text = sprite.Role == SpriteRole.Weapon ? "Distance below player's head" : "Height above ground";
+            OffsetXPanel.IsVisible = OffsetYPanel.IsVisible = sprite.Role == SpriteRole.Weapon;
             OffsetX.Value = sprite.OffsetX;
             OffsetY.Value = sprite.OffsetY;
             EnemyPanel.IsVisible = sprite.IsFoe || sprite.Role == SpriteRole.Shot;
