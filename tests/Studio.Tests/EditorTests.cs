@@ -492,6 +492,30 @@ public class EditorTests
         }, path);
     }
 
+    [Fact]
+    public Task Shortcuts_use_Command_on_a_Mac_and_Control_elsewhere() => OnWindow(window =>
+    {
+        var mac = MainWindow.Shortcuts(mac: true);
+        Assert.Equal((new KeyGesture(Key.O, KeyModifiers.Meta), new KeyGesture(Key.S, KeyModifiers.Meta),
+            new KeyGesture(Key.Z, KeyModifiers.Meta), new KeyGesture(Key.Z, KeyModifiers.Meta | KeyModifiers.Shift)), mac);
+        var other = MainWindow.Shortcuts(mac: false);
+        Assert.Equal((new KeyGesture(Key.O, KeyModifiers.Control), new KeyGesture(Key.S, KeyModifiers.Control),
+            new KeyGesture(Key.Z, KeyModifiers.Control), new KeyGesture(Key.Y, KeyModifiers.Control)), other);
+        Assert.Equal(MainWindow.Shortcuts(OperatingSystem.IsMacOS()).Undo, window.FindControl<Button>("UndoButton")!.HotKey);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void Finder_options_are_not_mistaken_for_a_project_file()
+    {
+        Assert.Null(App.App.InitialProject(null));
+        Assert.Null(App.App.InitialProject([]));
+        Assert.Null(App.App.InitialProject(["-psn_0_12345"]));
+        Assert.Null(App.App.InitialProject(["-NSDocumentRevisionsDebugMode", "YES"]));
+        Assert.Equal("game.json", App.App.InitialProject(["game.json"]));
+        Assert.Equal("game.json", App.App.InitialProject(["-psn_0_12345", "-AppleLanguages", "(en-GB)", "game.json"]));
+    }
+
     internal static void Screenshot(MainWindow window, string name)
     {
         if (Environment.GetEnvironmentVariable("STUDIO_SCREENSHOTS") is not { } folder) return;

@@ -27,6 +27,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         if ((Screens.ScreenFromWindow(this) ?? Screens.Primary) is { } screen) FitTo(screen.WorkingArea.Size.ToSize(screen.Scaling));
+        (OpenButton.HotKey, SaveButton.HotKey, UndoButton.HotKey, RedoButton.HotKey) = Shortcuts(OperatingSystem.IsMacOS());
         Session = new EditorSession(DemoProject.Create());
 
         NewButton.Click += async (_, _) => { if (await ConfirmDiscard()) Use(new EditorSession(DemoProject.CreateEmpty())); };
@@ -126,6 +127,13 @@ public partial class MainWindow : Window
     {
         Width = Math.Min(Width, Math.Max(MinWidth, available.Width - Frame.Width));
         Height = Math.Min(Height, Math.Max(MinHeight, available.Height - Frame.Height));
+    }
+
+    public static (KeyGesture Open, KeyGesture Save, KeyGesture Undo, KeyGesture Redo) Shortcuts(bool mac)
+    {
+        var command = mac ? KeyModifiers.Meta : KeyModifiers.Control;
+        return (new(Key.O, command), new(Key.S, command), new(Key.Z, command),
+            mac ? new(Key.Z, KeyModifiers.Meta | KeyModifiers.Shift) : new(Key.Y, KeyModifiers.Control));
     }
 
     public EditorSession Session { get; private set; }

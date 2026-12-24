@@ -27,9 +27,9 @@ These are the demo game's own frames, from a simulated 128K. This is the studio 
 | `src/Studio.Cli` | `studio new`, `studio build` and `studio tune` |
 | `samples/music` | The demo's tunes, made by `tools/make_demo_music.py` |
 | `engine` | Z80 engine (sjasmplus syntax) |
-| `tools` | Checks against a simulated Spectrum, and the Windows packaging |
+| `tools` | Checks against a simulated Spectrum, and the Windows and macOS packaging |
 | `docs/images` | The pictures above |
-| `docs/RELEASE-CHECK.md` | What to check on a real PC and a real Spectrum |
+| `docs/RELEASE-CHECK.md` | What to check on a real PC, Mac and Spectrum |
 
 ## Set up (macOS)
 
@@ -39,12 +39,13 @@ These are the demo game's own frames, from a simulated 128K. This is the studio 
 To work on it in Windows, install the .NET 10 SDK and put `sjasmplus.exe` on PATH or beside the app.
 `SPECTRUM_STUDIO_SJASMPLUS` can point to it anywhere else.
 
-## Windows package
+## Windows and macOS packages
 
 `tools/package-windows.sh sjasmplus-1.24.1.win.zip` makes `dist/SpectrumStudio`, a folder that needs nothing else installed.
 The zip is the [official one](https://github.com/z00m128/sjasmplus/releases/tag/v1.24.1), and the script checks it is unchanged.
-The "Windows package" workflow on GitHub does the same on Windows, then tries the result on a second machine.
-`SpectrumStudio.exe --build PROJECT.json FOLDER` builds a game without opening the window, and writes `build.log` there.
+`tools/package-macos.sh` (run on a Mac, or given `osx-arm64` / `osx-x64`) builds `sjasmplus` and makes `dist/SpectrumStudio` with `Spectrum Studio.app`.
+The "Windows package" and "macOS package" workflows on GitHub do the same, then try each result on a second machine.
+`SpectrumStudio.exe --build PROJECT.json FOLDER` (or `"Spectrum Studio.app/Contents/MacOS/SpectrumStudio" --build PROJECT.json FOLDER`) builds a game without opening the window, and writes `build.log` there.
 
 ## Use
 

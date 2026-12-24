@@ -5,12 +5,12 @@
     <Border DockPanel.Dock="Top" Background="#222" Padding="8">
       <WrapPanel ItemSpacing="6" LineSpacing="6">
         <Button x:Name="NewButton" Content="New" />
-        <Button x:Name="OpenButton" Content="Open…" HotKey="Ctrl+O" />
-        <Button x:Name="SaveButton" Content="Save" HotKey="Ctrl+S" />
+        <Button x:Name="OpenButton" Content="Open…" />
+        <Button x:Name="SaveButton" Content="Save" />
         <Button x:Name="SaveAsButton" Content="Save as…" />
         <Border Width="12" />
-        <Button x:Name="UndoButton" Content="Undo" HotKey="Ctrl+Z" />
-        <Button x:Name="RedoButton" Content="Redo" HotKey="Ctrl+Y" />
+        <Button x:Name="UndoButton" Content="Undo" />
+        <Button x:Name="RedoButton" Content="Redo" />
         <Border Width="12" />
         <Button x:Name="BuildButton" Content="Build" />
         <Button x:Name="RunButton" Content="Build and run" Classes="accent" HotKey="F5" />

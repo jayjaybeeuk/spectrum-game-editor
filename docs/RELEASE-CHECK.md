@@ -16,7 +16,20 @@ which also tries the result on a second machine and saves a screenshot. Then, on
 | Build | `game.tap` appears in `samples\build`, with no errors in the log | |
 | Choose an emulator, then Build and run | The game starts in it | |
 
-## 2. An emulator
+## 2. A clean Mac
+
+Make the package with `tools/package-macos.sh`, or run the "macOS package" workflow on GitHub.
+Then, on a Mac without the .NET SDK or sjasmplus:
+
+| Check | Expect | Result |
+|---|---|---|
+| Unzip it and open `Spectrum Studio.app` | Allow it in Privacy & Security (or `xattr -cr`), then the editor opens | |
+| Open `samples/test-room.json` (`⌘O`) and look at every tab | Four levels, eight sprites, music that plays | |
+| Paint a tile, undo it (`⌘Z`), then Save as | The file opens again | |
+| Build | `game.tap` appears in `samples/build`, with no errors in the log | |
+| Choose an emulator `.app`, then Build and run | The game starts in it | |
+
+## 3. An emulator
 
 The simulator used here models the 48K and the 128K. Try both in an ordinary emulator before using hardware.
 
@@ -27,7 +40,7 @@ The simulator used here models the 48K and the 128K. Try both in an ordinary emu
 | Level 2 loads after level 1 | Asks for the tape | No tape needed |
 | The boss can be beaten, and the game says YOU HAVE WON | | |
 
-## 3. A real Spectrum
+## 4. A real Spectrum
 
 Any of these will load it:
 

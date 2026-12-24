@@ -44,10 +44,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## Not in this repository
 
-The Windows package has the notices for what it contains in its `licences` folder.
+The Windows and macOS packages have the notices for what they contain in their `licences` folders.
 
 | What | Used for | Licence |
 |---|---|---|
-| [Avalonia](https://github.com/AvaloniaUI/Avalonia) | The editor's window. Packaged with the app, along with SkiaSharp, HarfBuzzSharp, ANGLE, the Inter font and .NET | MIT, and others |
-| [sjasmplus](https://github.com/z00m128/sjasmplus) | Assembles each game. Packaged with the Windows app, along with the Lua and LuaBridge it includes | BSD-3-Clause, MIT |
+| [Avalonia](https://github.com/AvaloniaUI/Avalonia) | The editor's window. Packaged with the app, along with SkiaSharp, HarfBuzzSharp, ANGLE (on Windows), the Inter font and .NET | MIT, and others |
+| [sjasmplus](https://github.com/z00m128/sjasmplus) | Assembles each game. Packaged with the Windows and macOS apps, along with the Lua and LuaBridge it includes | BSD-3-Clause, MIT |
 | [SkoolKit](https://github.com/skoolkid/skoolkit) | Simulated Spectrums for the checks. Not needed to make games | GPL-3.0 |

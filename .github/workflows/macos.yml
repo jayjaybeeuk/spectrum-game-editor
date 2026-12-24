@@ -1,0 +1,50 @@
+# Makes the macOS package on a Mac, then tries the zipped .app on a second Mac that has had nothing installed for it.
+# Runs by hand, or for a tag such as v0.7.
+name: macOS package
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - name: Package
+        run: tools/package-macos.sh osx-arm64
+      - name: Editor and build tests
+        run: SPECTRUM_STUDIO_SJASMPLUS="$PWD/dist/SpectrumStudio/Spectrum Studio.app/Contents/MacOS/sjasmplus" dotnet test tests/Studio.Tests
+      - uses: actions/upload-artifact@v4
+        with: { name: SpectrumStudio-osx-arm64, path: dist/SpectrumStudio-osx-arm64.zip, if-no-files-found: error }
+
+  try-it:
+    needs: package
+    runs-on: macos-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: SpectrumStudio-osx-arm64, path: downloaded }
+      - name: Unpack into a folder with a space
+        run: ditto -x -k downloaded/SpectrumStudio-osx-arm64.zip "My Studio"
+      - name: Build the demo game
+        run: |
+          APP="My Studio/SpectrumStudio/Spectrum Studio.app/Contents/MacOS/SpectrumStudio"
+          "$APP" --build "My Studio/SpectrumStudio/samples/test-room.json" game
+          cat game/build.log
+          shasum -a 256 game/game.tap game/game.tzx game/game128.sna
+      - name: Open the window
+        run: |
+          "My Studio/SpectrumStudio/Spectrum Studio.app/Contents/MacOS/SpectrumStudio" "My Studio/SpectrumStudio/samples/test-room.json" &
+          PID=$!
+          for _ in 1 2 3 4 5; do
+            kill -0 "$PID"
+            sleep 1
+          done
+          screencapture -x game/window.png 2>/dev/null || true
+          kill "$PID"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: macos-demo-game, path: game }
