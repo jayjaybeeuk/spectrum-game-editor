@@ -420,19 +420,7 @@ update_player:
     ld d, a
     and IS_EXIT
     jr z, .no_exit
-    ld a, COMPLETE
-    ld (game_state), a
-    ld (ix + E_KIND), 1
-    ld hl, complete_text
-    call is_last_level
-    jr nz, .more_levels
-    ld hl, won_text
-.more_levels:
-    call show_message
-    ld a, SFX_COMPLETE
-    call play_sound
-    xor a
-    call start_tune
+    call level_complete
     jp move_camera
 .no_exit:
     ld a, d
@@ -612,8 +600,15 @@ update_player:
     xor a
     call start_tune
     ld hl, over_text
-    jp show_message
+    jp end_message
 .wait_for_space:
+    ld hl, state_timer          ; the message stays a moment even if SPACE is being hammered
+    ld a, (hl)
+    or a
+    jr z, .ready
+    dec (hl)
+    res KEY_SLASH, d
+.ready:
     bit KEY_SLASH, d
     jr nz, .leave
     ld a, (game_state)

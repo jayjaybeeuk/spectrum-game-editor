@@ -20,7 +20,8 @@ public static class SpritePaint
 /// <summary>Magnified frame editor. Left button uses the tool, right button undoes what the tool makes.</summary>
 public sealed class SpriteCanvas : SessionCanvas
 {
-    private const int Zoom = 16;
+    /// <summary>Smaller for a boss, so that all of it can be seen at once.</summary>
+    private int Zoom => Session?.Sprite?.Height > 24 ? 10 : 16;
     private SpriteTool _tool;
     private SpritePixel? _painting;
     private (int X, int Y)? _boxStart;
@@ -64,7 +65,7 @@ public sealed class SpriteCanvas : SessionCanvas
         Outline(context, frame.Hitbox, Brushes.OrangeRed);
     }
 
-    private static void Outline(DrawingContext context, Box? box, IBrush brush)
+    private void Outline(DrawingContext context, Box? box, IBrush brush)
     {
         if (box is { } b)
             context.DrawRectangle(new Pen(brush, 2), new Rect(b.X * Zoom, b.Y * Zoom, b.Width * Zoom, b.Height * Zoom).Deflate(1));
@@ -107,7 +108,7 @@ public sealed class SpriteCanvas : SessionCanvas
 
     private void Stop() => (_painting, _boxStart) = (null, null);
 
-    private static (int X, int Y) Cell(Point at) => ((int)Math.Floor(at.X / Zoom), (int)Math.Floor(at.Y / Zoom));
+    private (int X, int Y) Cell(Point at) => ((int)Math.Floor(at.X / Zoom), (int)Math.Floor(at.Y / Zoom));
 
     private void Paint((int X, int Y) at)
     {
@@ -154,7 +155,8 @@ public sealed class FrameStrip : SessionCanvas
             var (left, top) = (i % PerRow * Cell + 4, i / PerRow * (Cell + 16) + 4);
             using var image = Draw(sprite.Width, sprite.Height, (x, y) => SpritePaint.Pixel(sprite, frame, x, y));
             context.FillRectangle(new SolidColorBrush(SpritePaint.Clear), new Rect(left, top, 24 * Zoom, 24 * Zoom));
-            context.DrawImage(image, new Rect(left, top + (24 - sprite.Height) * Zoom, sprite.Width * Zoom, sprite.Height * Zoom));
+            var zoom = sprite.Height > 24 ? 1 : Zoom;
+            context.DrawImage(image, new Rect(left + (zoom < Zoom ? 12 : 0), top + 24 * Zoom - sprite.Height * zoom, sprite.Width * zoom, sprite.Height * zoom));
             var selected = i == (Timeline ? Session.SelectedStep : Session.SelectedFrame);
             context.DrawRectangle(new Pen(selected ? Brushes.White : Brushes.DimGray, selected ? 2 : 1), new Rect(left - 1, top - 1, 24 * Zoom + 2, 24 * Zoom + 2));
             var label = Timeline ? $"{index + 1}: {Session.Animation!.Steps[i].Duration}" : $"{i + 1}";
@@ -189,7 +191,9 @@ public sealed class AnimationPreview : SessionCanvas
         DetachedFromVisualTree += (_, _) => timer.Stop();
     }
 
-    protected override Size MeasureOverride(Size available) => new(Side * Zoom, 32 * Zoom);
+    private int Rows => Math.Max(32, (Session?.Sprite?.Height ?? 0) + 8);
+
+    protected override Size MeasureOverride(Size available) => new(Side * Zoom, Rows * Zoom);
 
     /// <summary>The frame shown at a time, repeating.</summary>
     public static int? FrameAt(SpriteAnimation? animation, int time)
@@ -208,19 +212,20 @@ public sealed class AnimationPreview : SessionCanvas
     public override void Render(DrawingContext context)
     {
         if (Session?.Sprite is not { } sprite) return;
-        var pixels = new uint[Side * 32];
+        var rows = Rows;
+        var pixels = new uint[Side * rows];
         Array.Fill(pixels, SpritePaint.Clear);
         var length = Session.Animation?.Steps.Sum(s => s.Duration) ?? 0;
         var time = length == 0 ? 0 : _time % length;
-        var (left, top) = ((Side - sprite.Width) / 2 & ~1, 28 - sprite.Height);
+        var (left, top) = ((Side - sprite.Width) / 2 & ~1, rows - 4 - sprite.Height);
         if (sprite.Role == SpriteRole.Player) left = 8;
         Stamp(sprite, FrameAt(Session.Animation, time), left, top);
         if (sprite.Role == SpriteRole.Player && Session.SelectedAnimation == SpriteAnimation.Slash
             && Session.Project.Sprites.FirstOrDefault(s => s.Role == SpriteRole.Weapon) is { } weapon)
             Stamp(weapon, FrameAt(weapon.Animations.FirstOrDefault(a => a.Name == SpriteAnimation.Slash), time),
                 left + (weapon.OffsetX & ~1), top + weapon.OffsetY);
-        using var image = Draw(Side, 32, (x, y) => pixels[y * Side + x]);
-        context.DrawImage(image, new Rect(0, 0, Side * Zoom, 32 * Zoom));
+        using var image = Draw(Side, rows, (x, y) => pixels[y * Side + x]);
+        context.DrawImage(image, new Rect(0, 0, Side * Zoom, rows * Zoom));
 
         void Stamp(Sprite stamp, int? index, int atX, int atY)
         {
@@ -230,7 +235,7 @@ public sealed class AnimationPreview : SessionCanvas
                 {
                     var (px, py) = (atX + x, atY + y);
                     var pixel = SpritePaint.Pixel(stamp, stamp.Frames[frame], x, y);
-                    if (pixel != SpritePaint.Clear && px is >= 0 and < Side && py is >= 0 and < 32) pixels[py * Side + px] = pixel;
+                    if (pixel != SpritePaint.Clear && px is >= 0 and < Side && py >= 0 && py < rows) pixels[py * Side + px] = pixel;
                 }
         }
     }

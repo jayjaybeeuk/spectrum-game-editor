@@ -5,8 +5,9 @@
 
     ORG BOOT
     di
+    ld sp, 0                    ; BASIC's stack is about to be overwritten
     ld hl, packed_low
-    ld de, SOUND_DATA
+    ld de, EXTRA_CODE
     call unpack
     ld hl, packed_code
     ld de, IM2_TABLE

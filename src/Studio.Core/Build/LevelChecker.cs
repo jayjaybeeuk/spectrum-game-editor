@@ -27,8 +27,16 @@ public static class LevelChecker
             if (Enumerable.Range(start.Row + 1, TileMap.Rows - start.Row - 1).All(r => (At(start.Column, r) & (TileFlags.Solid | TileFlags.Platform)) == 0))
                 problems.Add(new("There is no ground under the player start."));
         }
-        if (!Enumerable.Range(0, map.Columns).Any(c => Enumerable.Range(0, TileMap.Rows).Any(r => At(c, r).HasFlag(TileFlags.Exit))))
-            problems.Add(new("The level has no Exit tile, so it cannot be completed."));
+        var hasExit = Enumerable.Range(0, map.Columns).Any(c => Enumerable.Range(0, TileMap.Rows).Any(r => At(c, r).HasFlag(TileFlags.Exit)));
+        if (SpriteCompiler.BossOf(project, level) is not null)
+        {
+            if (level.Enemies.Count > 1) problems.Add(new("A boss needs the level to itself. Remove the other enemies.", true));
+            if (!project.Sprites.Any(s => s.Role == SpriteRole.Shot)) problems.Add(new("A boss needs a Shot sprite to throw. Add one on the Sprites tab.", true));
+            if (hasExit) problems.Add(new("The level has an Exit as well as a boss, so the player can leave without a fight."));
+            if (player.Animations.Find(a => a.Name == SpriteAnimation.Crouch)?.Steps.Any(s => SpriteCompiler.Body(player.Frames[s.Frame]).Y < Sprite.HighShotClears) ?? true)
+                problems.Add(new($"Crouching does not duck under high shots. The body box of every crouch frame should start at least {Sprite.HighShotClears} pixels down."));
+        }
+        else if (!hasExit) problems.Add(new("The level has no Exit tile, so it cannot be completed."));
 
         if (Enumerable.Range(0, TileMap.Rows).Any(r => ((At(0, r) | At(map.Columns - 1, r)) & (TileFlags.Ladder | TileFlags.Rope)) != 0))
             problems.Add(new("Ladders and ropes cannot be in the first or last column.", true));

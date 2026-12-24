@@ -1,6 +1,13 @@
 namespace Studio.Core.Model;
 
-public enum SpriteRole { Player, Weapon, Enemy }
+public enum SpriteRole
+{
+    Player, Weapon, Enemy,
+    /// <summary>A big enemy that has a level to itself. Beating it completes the level.</summary>
+    Boss,
+    /// <summary>What bosses throw.</summary>
+    Shot,
+}
 
 /// <summary>How an enemy moves between the ends of its patrol.</summary>
 public enum Behaviour
@@ -65,13 +72,15 @@ public sealed class SpriteAnimation
     /// <summary>255 marks the end of an animation in the compiled data.</summary>
     public const int MaxDuration = 250;
 
-    public const string Idle = "idle", Walk = "walk", Slash = "slash", Jump = "jump", Crouch = "crouch", Climb = "climb";
+    public const string Idle = "idle", Walk = "walk", Slash = "slash", Jump = "jump", Crouch = "crouch", Climb = "climb", Attack = "attack", Fly = "fly";
 
     /// <summary>The animations the engine plays for each kind of sprite.</summary>
     public static string[] NamesFor(SpriteRole role) => role switch
     {
         SpriteRole.Player => [Idle, Walk, Slash, Jump, Crouch, Climb],
         SpriteRole.Weapon => [Slash],
+        SpriteRole.Boss => [Walk, Attack],
+        SpriteRole.Shot => [Fly],
         _ => [Walk],
     };
 
@@ -82,7 +91,12 @@ public sealed class SpriteAnimation
 public sealed class Sprite
 {
     public const int MaxFrames = 32;
-    public static readonly (int Width, int Height)[] Sizes = [(16, 16), (16, 24), (24, 24), (24, 8)];
+    public static readonly (int Width, int Height)[] Sizes = [(16, 16), (16, 24), (24, 24), (24, 8), (24, BossHeight), (16, 8)];
+
+    /// <summary>The engine draws a boss as two 24x24 halves.</summary>
+    public const int BossHeight = 48;
+    /// <summary>High shots cover this many pixels from the top of a player on the same ground.</summary>
+    public const int HighShotClears = 8;
 
     public Sprite(int width, int height)
     {
@@ -102,8 +116,12 @@ public sealed class Sprite
     public int OffsetX { get; set; }
     public int OffsetY { get; set; }
 
-    // Enemies only.
-    public const int MaxHealth = 9, MaxDamage = 8, MaxPoints = 990;
+    /// <summary>Can be placed in a level.</summary>
+    public bool IsFoe => Role is SpriteRole.Enemy or SpriteRole.Boss;
+
+    // Enemies, bosses and shots.
+    public const int MaxHealth = 9, MaxBossHealth = 16, MaxDamage = 8, MaxPoints = 990;
+    public int MostHealth => Role == SpriteRole.Boss ? MaxBossHealth : MaxHealth;
     public Behaviour Behaviour { get; set; }
     public int Health { get; set; } = 1;
     public int Damage { get; set; } = 1;

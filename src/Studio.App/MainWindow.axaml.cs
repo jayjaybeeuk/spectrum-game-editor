@@ -192,13 +192,13 @@ public partial class MainWindow : Window
         ToolHint.Text = Session.Tool switch
         {
             MapTool.Blocks => "Left button stamps the selected block. To change a block, choose a tile and click one of the block's quarters.",
-            MapTool.Enemies => "Left button places an enemy, or selects and drags one. Right button deletes it. Orange lines show patrols.",
+            MapTool.Enemies => "Left button places an enemy, or selects and drags one. Right button deletes it. Orange lines show patrols. A boss needs a level to itself.",
             MapTool.Start => "Left button moves the player's start. The player stands on the bottom edge of the cell.",
             _ => "Left button paints, right button picks a tile. Dashed lines mark one screen width. Magenta marks a colour clash.",
         };
         EnemyPanel.IsVisible = Session.Tool == MapTool.Enemies;
         WidthPanel.IsVisible = !EnemyPanel.IsVisible;
-        var enemies = Session.Project.Sprites.Select((sprite, index) => (sprite, index)).Where(s => s.sprite.Role == SpriteRole.Enemy).ToList();
+        var enemies = Session.Project.Sprites.Select((sprite, index) => (sprite, index)).Where(s => s.sprite.IsFoe).ToList();
         if (!EnemyKind.Items.OfType<ComboBoxItem>().Select(i => ((int)i.Tag!, (string)i.Content!)).SequenceEqual(enemies.Select(e => (e.index, e.sprite.Name))))
         {
             EnemyKind.Items.Clear();

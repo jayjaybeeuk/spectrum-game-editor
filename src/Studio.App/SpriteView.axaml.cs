@@ -16,6 +16,7 @@ public partial class SpriteView : UserControl
                  {
                      (SpriteRole.Player, 24, 24), (SpriteRole.Weapon, 24, 8), (SpriteRole.Weapon, 24, 24),
                      (SpriteRole.Enemy, 16, 16), (SpriteRole.Enemy, 16, 24), (SpriteRole.Enemy, 24, 24),
+                     (SpriteRole.Boss, 24, Sprite.BossHeight), (SpriteRole.Shot, 16, 8),
                  })
         {
             var item = new MenuItem { Header = $"{role} {width}x{height}" };
@@ -31,7 +32,7 @@ public partial class SpriteView : UserControl
         OffsetX.ValueChanged += (_, _) => Change(s => s.OffsetX != (int)(OffsetX.Value ?? 0), s => s.OffsetX = (int)(OffsetX.Value ?? 0));
         OffsetY.ValueChanged += (_, _) => Change(s => s.OffsetY != (int)(OffsetY.Value ?? 0), s => s.OffsetY = (int)(OffsetY.Value ?? 0));
 
-        (Health.Maximum, Damage.Maximum, Points.Maximum) = (Sprite.MaxHealth, Sprite.MaxDamage, Sprite.MaxPoints);
+        (Damage.Maximum, Points.Maximum) = (Sprite.MaxDamage, Sprite.MaxPoints);
         BehaviourBox.ItemsSource = Enum.GetValues<Behaviour>();
         BehaviourBox.SelectionChanged += (_, _) =>
         {
@@ -100,20 +101,28 @@ public partial class SpriteView : UserControl
             SizeText.Text = $"{sprite.Width} x {sprite.Height} pixels";
             OutlineBox.IsChecked = sprite.Outline;
             OffsetXPanel.IsVisible = sprite.Role == SpriteRole.Weapon;
-            OffsetYPanel.IsVisible = sprite.Role != SpriteRole.Player;
+            OffsetYPanel.IsVisible = sprite.Role is SpriteRole.Weapon or SpriteRole.Enemy;
             OffsetYLabel.Text = sprite.Role == SpriteRole.Weapon ? "Distance below player's head" : "Height above ground";
             OffsetX.Value = sprite.OffsetX;
             OffsetY.Value = sprite.OffsetY;
-            EnemyPanel.IsVisible = sprite.Role == SpriteRole.Enemy;
+            EnemyPanel.IsVisible = sprite.IsFoe || sprite.Role == SpriteRole.Shot;
+            BehaviourPanel.IsVisible = sprite.Role == SpriteRole.Enemy;
+            HealthPanel.IsVisible = PointsPanel.IsVisible = sprite.IsFoe;
             FightPanel.IsVisible = sprite.Behaviour != Behaviour.Swing;
             BehaviourBox.SelectedItem = sprite.Behaviour;
-            BehaviourHint.Text = sprite.Behaviour switch
+            BehaviourHint.Text = sprite.Role switch
             {
-                Behaviour.Fly => "Patrols while bobbing up and down.",
-                Behaviour.Jump => "Patrols, hopping every couple of seconds.",
-                Behaviour.Swing => "A rope: swings across its patrol and does no harm. The player holds its bottom end.",
-                _ => "Walks to and fro across its patrol.",
+                SpriteRole.Boss => "Has a level to itself, and beating it completes the level. It walks towards the player, stops to wind up, and throws a Shot halfway through its attack. Shots go low, then high. Below half its health it attacks more often. Poses that look the same facing either way take half the memory.",
+                SpriteRole.Shot => "What a boss throws. Low ones are for jumping and high ones for crouching. The sword knocks them away.",
+                _ => sprite.Behaviour switch
+                {
+                    Behaviour.Fly => "Patrols while bobbing up and down.",
+                    Behaviour.Jump => "Patrols, hopping every couple of seconds.",
+                    Behaviour.Swing => "A rope: swings across its patrol and does no harm. The player holds its bottom end.",
+                    _ => "Walks to and fro across its patrol.",
+                },
             };
+            Health.Maximum = sprite.MostHealth;
             Health.Value = sprite.Health;
             Damage.Value = sprite.Damage;
             Points.Value = sprite.Points;

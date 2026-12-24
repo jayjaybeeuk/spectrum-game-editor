@@ -7,7 +7,7 @@ public sealed class GameProject
 {
     public const int MaxTiles = 256;
     public const int MaxLevels = 16;
-    private const int CurrentVersion = 6;
+    private const int CurrentVersion = 7;
 
     public string Name { get; set; } = "Untitled";
     public List<Tile> Tiles { get; } = [];
@@ -37,6 +37,7 @@ public sealed class GameProject
     private sealed record TuneFile(string Name, int Loop, string Data); // register values, deflated
     // Version 1 had no sprites. Version 2 had no blocks, start or enemies.
     // Version 3 had no pickups or enemy behaviour. Version 4 had no sound. Version 5 had one level, kept in the project itself.
+    // Version 6 had no bosses.
     private sealed record LevelFile(string Name, int[]? Start, EnemyFile[]? Enemies, int? Tune, string[]? Map); // Tune counts from 0
     private sealed record ProjectFile(int Version, string Name, TileFile[] Tiles, SpriteFile[]? Sprites,
         BlockFile[]? Blocks, Dictionary<string, string>? Effects, TuneFile? TitleTune, TuneFile[]? Tunes, LevelFile[]? Levels,
@@ -73,7 +74,7 @@ public sealed class GameProject
                     .ToArray(), ToArray(f.Hurtbox), ToArray(f.Hitbox))).ToArray(),
             s.Animations.Select(a => new AnimationFile(
                 a.Name, string.Join(' ', a.Steps.Select(step => $"{step.Frame}x{step.Duration}")))).ToArray(),
-            s.Role == SpriteRole.Enemy ? new FoeFile(s.Behaviour.ToString(), s.Health, s.Damage, s.Points) : null));
+            s.Role is SpriteRole.Enemy or SpriteRole.Boss or SpriteRole.Shot ? new FoeFile(s.Behaviour.ToString(), s.Health, s.Damage, s.Points) : null));
         return JsonSerializer.Serialize(new ProjectFile(CurrentVersion, Name, tiles.ToArray(), sprites.ToArray(),
             Blocks.Select(b => new BlockFile(b.Name, b.Tiles.Select(t => (int)t).ToArray())).ToArray(),
             Effects.Where(e => e.Value.Count > 0).ToDictionary(e => e.Key.ToString(), e => string.Join(' ', e.Value)),
@@ -180,7 +181,7 @@ public sealed class GameProject
                 ? InMap(column, row, "The player start") : throw new InvalidDataException("The player start needs a column and a row.");
         foreach (var e in file.Enemies ?? [])
         {
-            if (e.Sprite < 0 || e.Sprite >= project.Sprites.Count || project.Sprites[e.Sprite].Role != SpriteRole.Enemy)
+            if (e.Sprite < 0 || e.Sprite >= project.Sprites.Count || !project.Sprites[e.Sprite].IsFoe)
                 throw new InvalidDataException($"An enemy uses sprite {e.Sprite}, which is not an enemy sprite.");
             if (e.Left < 0 || e.Right < 0) throw new InvalidDataException("An enemy patrol cannot be negative.");
             level.Enemies.Add(new EnemySpawn(e.Sprite, InMap(e.Column, e.Row, "An enemy"), e.Left, e.Right));
@@ -198,12 +199,14 @@ public sealed class GameProject
     {
         var sprite = new Sprite(file.Width, file.Height)
         {
-            Name = file.Name, Role = Enum.Parse<SpriteRole>(file.Role), Outline = file.Outline,
+            Name = file.Name, Role = ReadName<SpriteRole>(file.Role), Outline = file.Outline,
             OffsetX = file.OffsetX, OffsetY = file.OffsetY,
         };
+        if ((sprite.Role == SpriteRole.Boss) != (sprite.Height == Sprite.BossHeight) || (sprite.Role == SpriteRole.Shot) != ((sprite.Width, sprite.Height) == (16, 8)))
+            throw new InvalidDataException($"The {sprite.Role} sprite '{file.Name}' cannot be {file.Width}x{file.Height}.");
         if (file.Enemy is { } foe)
         {
-            if (foe.Health is < 1 or > Sprite.MaxHealth || foe.Damage is < 0 or > Sprite.MaxDamage
+            if (foe.Health < 1 || foe.Health > sprite.MostHealth || foe.Damage is < 0 or > Sprite.MaxDamage
                 || foe.Points is < 0 or > Sprite.MaxPoints || foe.Points % 10 != 0)
                 throw new InvalidDataException($"Sprite '{file.Name}' has health, damage or points out of range.");
             (sprite.Behaviour, sprite.Health, sprite.Damage, sprite.Points) =

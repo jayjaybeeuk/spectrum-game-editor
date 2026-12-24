@@ -8,6 +8,7 @@ ROOM=tests/data/stress-room.json; B=build/stress          # dense scenery, no sp
 CAST=tests/data/stress-sprites.json; C=build/sprites       # the same with solid noise sprites
 GAME=samples/test-room.json; G=build                       # the demo game
 MAZE=tests/data/physics-maze.json; Z=build/maze            # random terrain for the player's movement
+K=build/boss                                               # the same, starting at the boss
 OUT=$(mktemp -d)
 dotnet build src/Studio.Cli -v q >/dev/null || exit 1
 # The editor's tests, one of which makes a level with the mouse for the engine to play below.
@@ -15,7 +16,7 @@ MADE=$PWD/build/studio-level.json; D=build/made
 mkdir -p build
 STUDIO_LEVEL=$MADE dotnet test tests/Studio.Tests -v q >"$OUT/tests" 2>&1 && echo "ok    editor-tests" || { echo "WRONG editor-tests"; tail -20 "$OUT/tests"; exit 1; }
 STUDIO=src/Studio.Cli/bin/Debug/net10.0/Studio.Cli
-$STUDIO build $ROOM $B && $STUDIO build $CAST $C && $STUDIO build $GAME $G && $STUDIO build $MAZE $Z && $STUDIO build $MADE $D || exit 1
+$STUDIO build $ROOM $B && $STUDIO build $CAST $C && $STUDIO build $GAME $G && $STUDIO build $GAME $K 4 && $STUDIO build $MAZE $Z && $STUDIO build $MADE $D || exit 1
 python3 - <<'P' && $STUDIO build build/big.json build/big || exit 1
 import json, random
 d = json.load(open("tests/data/stress-sprites.json"))
@@ -42,8 +43,8 @@ expect() { # wanted exit code, label, command...
   if [ $got = $want ]; then echo "ok    $label"; else echo "WRONG $label"; tail -5 "$OUT/$label"; fi | tee "$OUT/$label.result"; }
 broken() { # label, perl edit
   local d=build/broken-$1; mkdir -p $d; cp $C/*.bin $C/*.zx0 $C/*.inc $C/game.tap engine/*.asm $d; [ -n "$3" ] && cp $3/*.bin $3/*.zx0 $3/*.inc $3/game.tap $d
-  perl -0pi -e "$2" $d/{main,sprites,player,combat,game,sound,output,levels}.asm
-  if [ "$(cat engine/{main,sprites,player,combat,game,sound,output,levels}.asm | cksum)" = "$(cat $d/{main,sprites,player,combat,game,sound,output,levels}.asm | cksum)" ]; then echo "WRONG broken-$1 edit no longer applies" | tee "$OUT/broken-$1.result"; return; fi
+  perl -0pi -e "$2" $d/{main,sprites,player,combat,boss,game,screens,sound,output,levels}.asm
+  if [ "$(cat engine/{main,sprites,player,combat,boss,game,screens,sound,output,levels}.asm | cksum)" = "$(cat $d/{main,sprites,player,combat,boss,game,screens,sound,output,levels}.asm | cksum)" ]; then echo "WRONG broken-$1 edit no longer applies" | tee "$OUT/broken-$1.result"; return; fi
   (cd $d && "$ASM" --nologo --msg=err --sym=game.sym main.asm && "$ASM" --nologo --msg=err -DMACHINE_128 main.asm)
   case $1 in
     isr) expect 1 broken-isr $PY/python tools/verify_interrupts.py $d/game.sym $d/game.sna 7;;
@@ -51,6 +52,7 @@ broken() { # label, perl edit
     top-colours) expect 1 broken-$1 $PY/python tools/verify_scroll.py $GAME $d/game.sym $d/game128.sna --route "$OUT/route.txt" --steps 200;;
     load-*) expect 1 broken-$1 $PY/python tools/verify_loading.py $d 128 $G/tap128.z80 good;;
     hit-*) expect 1 broken-$1 $PY/python tools/verify_player.py $GAME $d/game.sym $d/game.sna random 1 3000;;
+    boss-*) expect 1 broken-$1 $PY/python tools/verify_player.py $GAME $d/game.sym $d/game.sna random 1 3000;;
     ay-*) expect 1 broken-$1 $PY/python tools/verify_sound.py $GAME $d/game.sym $d/game128.sna game "$OUT/fight.txt";;
     beep-*) expect 1 broken-$1 $PY/python tools/verify_sound.py $GAME $d/game.sym $d/game.sna title;;
     show-*) expect 1 broken-$1 $PY/python tools/verify_scroll.py $GAME $d/game.sym $d/game.sna --route "$OUT/lose.txt" --steps 200;;
@@ -80,6 +82,8 @@ go rules game-over $GAME $G/game.sym $G/game.sna lose "$OUT/lose.txt"
 go rules mouse-made-level-can-be-completed $MADE $D/game.sym $D/game.sna solve "$OUT/made.txt"
 for n in 1 2 3 4 5 6; do go rules rules-maze-$n $MAZE $Z/game.sym $Z/game.sna random $n 4000 "$OUT/maze$n.txt"; done
 for n in 1 2 3 4; do go rules rules-demo-$n $GAME $G/game.sym $G/game.sna random $n 3000; done
+for n in 1 2 3 4; do go rules rules-boss-$n $GAME $K/game.sym $K/game.sna random $n 4000 "$OUT/boss$n.txt"; done
+go rules boss-can-be-beaten $GAME $K/game.sym $K/game128.sna solve "$OUT/bosswin.txt"
 wait
 # Every height: these catch tearing at the top of a sprite. They take a third of the processors, beside the rest.
 export SWEEP_WORKERS=$(( MOST / 3 )); MOST=$(( MOST - SWEEP_WORKERS ))
@@ -104,6 +108,8 @@ for m in 48 128; do
 done
 go shows snapshot-of-a-128k $GAME $G/game.sym $G/game128.sna --route "$OUT/route.txt" --steps 200
 go shows tzx-on-a-128k $GAME $G/game.sym $G/tzx128.z80 --route "$OUT/route.txt" --steps 200
+for n in 1 2; do go shows random-boss-48-$n $GAME $K/game.sym $K/game.sna --route "$OUT/boss$n.txt" --steps 900; done
+for n in 3 4; do go shows random-boss-128-$n $GAME $K/game.sym $K/game128.sna --route "$OUT/boss$n.txt" --steps 900; done
 for n in 3 4; do go shows random-game-$n $MAZE $Z/game.sym $Z/game.sna --route "$OUT/maze$n.txt" --steps 700; done
 # What is heard: every frame of the chip's registers, and the beeper's pitch and timing.
 sounds() { go expect 0 "$1" $PY/python tools/verify_sound.py "${@:2}"; }
@@ -154,6 +160,8 @@ go broken move-hazard 's/HAZARD_DAMAGE   EQU 2/HAZARD_DAMAGE EQU 1/' $Z
 go broken hit-twice 's/HIT_STEPS   EQU 16/HIT_STEPS EQU 4/' $G
 go broken move-crumble 's/CRUMBLE_STEPS       EQU 12/CRUMBLE_STEPS EQU 13/' $Z
 go broken move-restore 's/    dec c\n    ld a, d\n    ld \(bc\), a\n/    dec c\n/' $Z
+go broken boss-anger 's/    srl a\n    cp \(iy \+ S_HEALTH\)/    rra\n    cp (iy + S_HEALTH)/' $K
+go broken boss-shot 's/SHOT_SPEED      EQU 4/SHOT_SPEED EQU 6/' $K
 go broken ay-order 's/xor 16                      ; the other/nop ; the other/' $G
 go broken ay-effect 's/and 0b11011011/and 0b11111111/' $G
 go broken ay-repeat 's/    ld hl, \(repeat_return\)\n/    nop\n/' $G

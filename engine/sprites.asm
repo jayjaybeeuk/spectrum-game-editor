@@ -754,6 +754,11 @@ NEAR_WIDTH      EQU NEAR_LEFT + WIN_COLS * 8 + 24
 
 ; HL = x. Returns carry if it is near the window. Keeps HL and BC.
 near_window:
+    IF HAS_BOSS
+        ld a, (LV_BOSS)         ; a boss never sleeps
+        add a, 255
+        ret c
+    ENDIF
     push hl
     ld de, (camera_x)
     or a
@@ -881,6 +886,11 @@ wake_next_enemy:
 
 ; IX = enemy, IY = the slot's enemy number
 update_enemy:
+    IF HAS_BOSS
+        ld a, (iy + S_BEHAVIOUR)
+        cp DOES_BOSS
+        jp nc, update_boss
+    ENDIF
     ld l, (ix + E_X)
     ld h, (ix + E_X + 1)
     call near_window
@@ -947,7 +957,7 @@ update_enemy:
     ld a, (steps)
     rra
     ret c                       ; half the player's speed
-    jr .walk
+    jr walk_enemy
 .swing:
     ld l, (ix + E_X)            ; slow within 16 pixels of either end
     ld h, (ix + E_X + 1)
@@ -959,16 +969,17 @@ update_enemy:
     ld de, 16
     sbc hl, de
     pop de
-    jr c, .walk
+    jr c, walk_enemy
     ld l, (ix + E_MAX)
     ld h, (ix + E_MAX + 1)
     or a
     sbc hl, de
     ld de, 16
     sbc hl, de
-    jr c, .walk
-    call .walk                  ; and twice the speed in between
-.walk:
+    jr c, walk_enemy
+    call walk_enemy             ; and twice the speed in between
+; IX = enemy. One step towards the end of its ground that it faces, or turn round there.
+walk_enemy:
     ld l, (ix + E_X)
     ld h, (ix + E_X + 1)
     ld a, (ix + E_FACING)
@@ -1022,6 +1033,9 @@ spawn_awake:    DS SPAWN_COUNT
 
     INCLUDE "player.asm"
     INCLUDE "combat.asm"
+    IF HAS_BOSS
+        INCLUDE "boss.asm"
+    ENDIF
 
 ; ---------------------------------------------------------------------------
 list_ptr:   DW display_list

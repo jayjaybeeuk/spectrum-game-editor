@@ -19,7 +19,9 @@ public static class EngineFormat
 
     /// <summary>Slower memory below the pairs, for code that rarely runs.</summary>
     public const int LowCodeAddress = 0x7400;
-    /// <summary>Effects and the 48K title tune, between the BASIC loader and the slow code.</summary>
+    /// <summary>More slow memory, which BASIC uses until the game has loaded. Below it are lists that only a running game needs.</summary>
+    public const int ExtraCodeAddress = 0x5D00;
+    /// <summary>Effects and the 48K title tune, between two stretches of slow code.</summary>
     public const int SoundAddress = 0x6000;
     public const int SoundSpace = LowCodeAddress - SoundAddress;
     /// <summary>Where a 128K's other memory banks appear.</summary>
@@ -51,11 +53,13 @@ public static class EngineFormat
     public static readonly (string Name, int Size)[] LevelInfo =
     [
         ("START_X", 2), ("START_Y", 1), ("MAX_PLAYER_X", 2), ("MAX_CAMERA_X", 2), ("SPAWNS", 1), ("LEFT_CHANGES", 1), ("RIGHT_CHANGES", 1),
-        ("SPAWN_LIST", 2), ("LEFT_LIST", 2), ("RIGHT_LIST", 2), ("TUNE", 1), ("NAME", Model.GameLevel.MaxNameLength),
+        ("SPAWN_LIST", 2), ("LEFT_LIST", 2), ("RIGHT_LIST", 2), ("BOSS", 1), ("BOSS_WALK", 2), ("BOSS_ATTACK", 2), ("TUNE", 1), ("NAME", Model.GameLevel.MaxNameLength),
     ];
     /// <summary>Enemies that can be active, and so on screen, at once.</summary>
     public const int ActiveEnemies = 3;
     public const int MaxEnemies = 32;
+    /// <summary>Behaviours after this one are the boss's upper half and its shot. Lower ones are <see cref="Model.Behaviour"/>.</summary>
+    public const int BossBehaviour = 4;
     public const int MaxPickups = 64;
     public const int MaxCrumbling = 64;
     /// <summary>How far outside the window, in pixels, enemies wake up and go to sleep.</summary>
@@ -76,6 +80,7 @@ public static class EngineFormat
         Equ("WIN_LEFT", WindowLeft);
         Equ("SCROLL_STEP", PixelsPerShift);
         Equ("LOW_CODE", LowCodeAddress);
+        Equ("EXTRA_CODE", ExtraCodeAddress);
         Equ("SOUND_DATA", SoundAddress);
         Equ("PAIRS", PairsAddress);
         Equ("PAIR_ATTRS", AttributesAddress);
@@ -102,6 +107,10 @@ public static class EngineFormat
             Equ("PICKUP_" + pickup.ToString().ToUpperInvariant(), (int)pickup);
         foreach (var behaviour in Enum.GetValues<Model.Behaviour>())
             Equ("DOES_" + behaviour.ToString().ToUpperInvariant(), (int)behaviour);
+        Equ("DOES_BOSS", BossBehaviour);
+        Equ("DOES_BOSS_TOP", BossBehaviour + 1);
+        Equ("DOES_SHOT", BossBehaviour + 2);
+        Equ("BOSS_HEIGHT", Model.Sprite.BossHeight);
         var safe = Printable(title, MaxTitleLength);
         text.Append($"    MACRO TITLE_TEXT\n        DB \"{(safe.Length == 0 ? " " : safe)}\"\n    ENDM\n");
         return text.ToString();

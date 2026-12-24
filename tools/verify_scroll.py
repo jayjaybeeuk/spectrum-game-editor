@@ -74,12 +74,21 @@ class Room:
         self.sprites = [Sprite(s) for s in data.get("sprites") or []]
         by_role = lambda role: [Sprite(s) for s in data.get("sprites") or [] if s["role"] == role]
         self.player, self.weapon = by_role("Player"), by_role("Weapon")
-        self.cache, self.name = {}, data["name"]
+        self.cache, self.halves, self.name = {}, {}, data["name"]
+        self.boss = next((s["enemy"]["health"] for e in data.get("enemies") or [] for s in [data["sprites"][e["sprite"]]] if s["role"] == "Boss"), 0)
 
     def sprite(self, index, enemy_count, which):
         if index < enemy_count:
-            return self.sprites[which]
+            return self.half(int(which[:-1])) if which[-1] == "t" else self.half(int(which), 1) if self.sprites[int(which)].height == 48 else self.sprites[int(which)]
         return (self.player if index == enemy_count else self.weapon)[0]
+
+    def half(self, index, lower=0):
+        """A boss is two sprites as far as the engine is concerned."""
+        if (index, lower) not in self.halves:
+            whole, part = self.sprites[index], Sprite.__new__(Sprite)
+            part.frames, part.height = [f[24 * lower:24 * lower + 24] for f in whole.frames], 24
+            self.halves[index, lower] = part
+        return self.halves[index, lower]
 
     def picture(self, state):
         if state in self.cache:
@@ -116,6 +125,7 @@ class Room:
 class Sprite:
     def __init__(self, data):
         self.frames = [self.solid(f["pixels"], data["outline"]) for f in data["frames"]]
+        self.height = data["height"]
 
     @staticmethod
     def solid(rows, outline):
@@ -225,14 +235,15 @@ def main():
     route = read_route(a.route) if a.route else None
     tracer.keys = route[0] if route else a.key
     step = 0
-    kinds = {sym[f"enemy{i}_frames"]: i for i in range(len(room.sprites)) if f"enemy{i}_frames" in sym}
+    kinds = {sym[f"enemy{i}{t}_frames"]: f"{i}{t}" for i in range(len(room.sprites)) for t in ("", "t") if f"enemy{i}{t}_frames" in sym}
 
     def state():
         out = []
         for i in range(count):
             e = [mem[sym["enemies"] + 16 * i + n] for n in range(6)]
             which = mem[sym["enemies"] + 16 * i + 6] + 256 * mem[sym["enemies"] + 16 * i + 7]
-            out.append((e[0] + 256 * e[1], *e[2:], kinds.get(which)))
+            x = e[0] + 256 * e[1]
+            out.append((x - 65536 if x > 32767 else x, *e[2:], kinds.get(which)))
         gone = frozenset()
         now = [mem[i] for i in range(sym["MAP"], sym["MAP"] + ROWS * 256)] if changes else first_map
         if now != first_map:
@@ -254,6 +265,12 @@ def main():
             compare("status", text(17, 4, 25), f"SCORE {points}0     LIVES {value('lives')}")
             compare("health", cells(19, 11, 8), [0x44] * value("health") + [1] * (8 - value("health")))
             compare("armour", cells(19, 20, 6), [0x45 if value("armour") else 1] * 6)
+            if room.boss:
+                left = mem[sym["slots"] + 5]
+                compare("boss", text(23, 4, 4), "BOSS")
+                compare("boss health", cells(23, 11, room.boss), [0x42] * left + [1] * (room.boss - left))
+            else:
+                compare("boss row", text(23, 4, 24), " " * 24)
             compare("weapon", cells(19, 27, 3), [0x46 if value("weapon_power") > 1 else sym["HUD_ATTR"]] * 3)
         if not value("message_left"):
             wanted = {2: " YOU HAVE WON - PRESS SPACE " if room is rooms[-1] else "LEVEL COMPLETE - PRESS SPACE", 3: "  GAME OVER - PRESS SPACE   "}.get(value("game_state"), room.name.ljust(28)[:28])
@@ -278,7 +295,7 @@ def main():
             quiet.update(range(quiet_from, r[T] // frame_t + 3 - first_frame))
             leaving, levels, sym = False, levels + 1, sym.of_level(mem[sym["level_here"]])
             room = rooms[mem[sym["level_here"]]]
-            kinds = {sym[f"enemy{i}_frames"]: i for i in range(len(room.sprites)) if f"enemy{i}_frames" in sym}
+            kinds = {sym[f"enemy{i}{t}_frames"]: f"{i}{t}" for i in range(len(room.sprites)) for t in ("", "t") if f"enemy{i}{t}_frames" in sym}
             first_map = [mem[i] for i in range(sym["MAP"], sym["MAP"] + ROWS * 256)]
             step += 1
             if route:

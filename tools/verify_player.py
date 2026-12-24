@@ -15,7 +15,7 @@ from skoolkit.simutils import PC, SP, T, from_snapshot
 from skoolkit.snapshot import Snapshot
 
 from zx import NEXT_LEVEL, Machine, Tape, read_symbols, to_main_loop, word
-from player_model import AIR, COMPLETE, DOWN, GAME_OVER, L, PLAYING, R, SLASH, SLASHING, UP, Level
+from player_model import AIR, COMPLETE, DOWN, GAME_OVER, L, PAUSE, PLAYING, R, SLASH, SLASHING, UP, Level
 
 SLOT = 10
 
@@ -94,7 +94,11 @@ def expected(level, s):
     out = {"level": s.level.number} | {n: getattr(s, n) for n in ("sound", "x", "y", "facing", "doing", "camera", "health", "armour", "power", "safe", "lives", "score")}
     if s.doing == PLAYING:
         out |= {"mode": s.mode, "arc": s.arc if s.mode == AIR else 0, "frame": level.player.animation(s.anim)[s.at][0]}
-    out["foes"] = [f and (f.spawn, f.x, f.y, f.facing, level.spawns[f.spawn][0].animation("walk")[f.at][0], f.blink, f.health) for f in s.foes]
+    out["foes"] = [f and not f.hidden and (f.spawn, f.x, f.y, f.facing, level.spawns[f.spawn][0].animation(f.anim)[f.at][0], f.blink, f.health) or None
+                   for f in s.foes]
+    if level.boss and out["foes"][0]:           # the engine has it in two halves, and the lower one is in charge
+        n, x, y, *rest, health = out["foes"][0]
+        out["foes"][:2] = (n, x, y + 24, *rest, health), (1, x, y, *rest, level.boss[0].health)
     return out
 
 
@@ -109,7 +113,10 @@ def random_keys(seed, count):
 def main():
     project, symbols, snapshot, what = sys.argv[1:5]
     engine = Engine(symbols, snapshot)
-    level = Level.read(project)[engine.byte("level_here")]
+    levels = Level.read(project)
+    level = levels[engine.byte("level_here")]
+    for each in levels:                         # a build to test one level starts every game there
+        each.first = level
     wanted = None
     if what == "random":
         keys = random_keys(int(sys.argv[5]), int(sys.argv[6]))
@@ -121,8 +128,8 @@ def main():
         keys += [0] * 20
     elif what == "again":
         keys, s = level.fight_through()
-        keys += [0] * 12 + [SLASH]
-        for held in keys[-13:]:
+        keys += [0] * PAUSE + [SLASH]
+        for held in keys[-PAUSE - 1:]:
             s = level.step(s, held)
         def lose_life(start, seed):
             t, tried = start, []
@@ -138,14 +145,14 @@ def main():
                 keys += more
         if s.level is level or s.doing != GAME_OVER:
             sys.exit("FAIL the game was not lost on the second level")
-        keys += [0] * 12 + [SLASH] + [0] * 4 + [R] * 60
+        keys += [0] * PAUSE + [SLASH] + [0] * 4 + [R] * 60
         wanted = PLAYING
     else:
         keys = level.whole_game(what == "fight")
         wanted = COMPLETE
         if not keys:
             sys.exit("FAIL the exit cannot be reached")
-        keys += [0] * 12
+        keys += [0] * PAUSE
     save = sys.argv[7:] if what == "random" else sys.argv[5:]
     if save:
         open(save[0], "w").write(" ".join(map(str, keys)))
@@ -168,7 +175,7 @@ def main():
             continue
         counts["hurt"] += s.hurt
         counts["lives"] += s.lives < before.lives
-        counts["kills"] += s.status.count("beaten") > before.status.count("beaten")
+        counts["kills"] += s.status.count("beaten") > before.status.count("beaten") or bool(level.boss and before.foes[0].health and not s.foes[0].health)
         gained = len(s.gone - before.gone)
         crumbled = sum(level.cells[r][c] >> 6 & 1 for c, r in s.gone - before.gone)
         counts["crumbled"] += crumbled

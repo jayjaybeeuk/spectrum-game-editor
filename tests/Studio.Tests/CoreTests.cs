@@ -56,7 +56,7 @@ public class CoreTests
     public void Demo_room_is_clean_and_survives_a_save()
     {
         var project = DemoProject.Create();
-        Assert.Equal(3, project.Levels.Count);
+        Assert.Equal(4, project.Levels.Count);
         foreach (var level in project.Levels.Select(l => LevelCompiler.Compile(project, l)))
         {
             Assert.Empty(level.Clashes);
