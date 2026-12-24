@@ -42,10 +42,12 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## Used but not included
+## Not in this repository
+
+The Windows package has the notices for what it contains in its `licences` folder.
 
 | What | Used for | Licence |
 |---|---|---|
-| [Avalonia](https://github.com/AvaloniaUI/Avalonia) | The editor's window. Packaged with the app, so include its notice when you distribute it | MIT |
-| [sjasmplus](https://github.com/z00m128/sjasmplus) | Assembles each game. Installed separately | BSD-3-Clause |
+| [Avalonia](https://github.com/AvaloniaUI/Avalonia) | The editor's window. Packaged with the app, along with SkiaSharp, HarfBuzzSharp, ANGLE, the Inter font and .NET | MIT, and others |
+| [sjasmplus](https://github.com/z00m128/sjasmplus) | Assembles each game. Packaged with the Windows app, along with the Lua and LuaBridge it includes | BSD-3-Clause, MIT |
 | [SkoolKit](https://github.com/skoolkid/skoolkit) | Simulated Spectrums for the checks. Not needed to make games | GPL-3.0 |

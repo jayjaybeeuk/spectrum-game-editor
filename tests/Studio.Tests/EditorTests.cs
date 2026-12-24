@@ -16,7 +16,7 @@ public class EditorTests
 
     private static readonly HeadlessUnitTestSession Ui = HeadlessUnitTestSession.StartNew(typeof(EditorTests));
 
-    private static Task OnWindow(Func<MainWindow, Task> test, string? path = null) => Ui.Dispatch(async () =>
+    internal static Task OnWindow(Func<MainWindow, Task> test, string? path = null) => Ui.Dispatch(async () =>
     {
         var window = new MainWindow(path);
         window.Show();
@@ -195,7 +195,7 @@ public class EditorTests
                 Dispatcher.UIThread.RunJobs();
             }
             var (session, box) = (window.Session, window.FindControl<ComboBox>("LevelBox")!);
-            Assert.Equal(3, box.Items.Count);
+            Assert.Equal(4, box.Items.Count);
             Assert.False(window.FindControl<Button>("EarlierButton")!.IsEnabled);
             box.SelectedIndex = 2;
             Dispatcher.UIThread.RunJobs();
@@ -206,10 +206,10 @@ public class EditorTests
             Press("CopyLevelButton");
             window.FindControl<TextBox>("LevelName")!.Text = "THE KEEP";
             Press("EarlierButton");
-            Assert.Equal(["THE OLD ROAD", "THE DEEP CAVES", "THE KEEP", "THE CASTLE"], session.Project.Levels.Select(l => l.Name));
+            Assert.Equal(["THE OLD ROAD", "THE DEEP CAVES", "THE KEEP", "THE CASTLE", "THE HORNED KING"], session.Project.Levels.Select(l => l.Name));
             Assert.Equal("3. THE KEEP", box.SelectedItem);
             Press("DeleteLevelButton");
-            Assert.Equal(3, session.Project.Levels.Count);
+            Assert.Equal(4, session.Project.Levels.Count);
 
             window.FindControl<TabControl>("Tabs")!.SelectedIndex = 2;
             Dispatcher.UIThread.RunJobs();
@@ -253,7 +253,7 @@ public class EditorTests
         return Task.CompletedTask;
     });
 
-    private static SpriteView OpenSprites(MainWindow window)
+    internal static SpriteView OpenSprites(MainWindow window)
     {
         window.FindControl<TabControl>("Tabs")!.SelectedIndex = 1;
         Dispatcher.UIThread.RunJobs();
@@ -416,7 +416,7 @@ public class EditorTests
         }, path);
     }
 
-    private static void Screenshot(MainWindow window, string name)
+    internal static void Screenshot(MainWindow window, string name)
     {
         if (Environment.GetEnvironmentVariable("STUDIO_SCREENSHOTS") is not { } folder) return;
         Directory.CreateDirectory(folder);

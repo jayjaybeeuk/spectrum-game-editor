@@ -1,123 +1,15 @@
 ; ---------------------------------------------------------------------------
-; Code that seldom runs, or only for a moment: the lower screen, messages, lives,
+; Code that seldom runs, or only for a moment: the status display, messages, lives,
 ; restarts and changes to the map. It sits in the memory the screen chip slows down.
 
 SCORE_ROW   EQU 17
 STATUS_ROW  EQU 19
 TITLE_ROW   EQU 21
+BOSS_ROW    EQU 23
 TEXT_LEFT   EQU 4
 BAR_LEFT    EQU 11
 ARMOUR_LEFT EQU 20
 ICON_LEFT   EQU 27
-
-draw_static:
-    xor a
-    out (254), a
-    ld hl, SCREEN
-    ld de, SCREEN + 1
-    ld bc, 6911
-    ld (hl), a
-    ldir
-    ld hl, ATTRS + WIN_ROWS * 32
-    ld de, ATTRS + WIN_ROWS * 32 + 1
-    ld bc, (24 - WIN_ROWS) * 32 - 1
-    ld (hl), HUD_ATTR
-    ldir
-    ld hl, ATTRS + (WIN_ROWS + 1) * 32
-    ld b, 32
-.rule_attr:
-    ld (hl), FRAME_ATTR
-    inc l
-    djnz .rule_attr
-    ld hl, SCREEN + ((WIN_ROWS + 1) & 0x18) * 256 + ((WIN_ROWS + 1) & 7) * 32 + 3 * 256
-    ld b, 32
-.rule:
-    ld (hl), 0xFF
-    inc h
-    ld (hl), 0xFF
-    dec h
-    inc l
-    djnz .rule
-    IF HAS_PLAYER
-        ld hl, score_text
-        TEXT_AT SCORE_ROW, TEXT_LEFT
-        ld b, 25
-        call print
-        ld hl, health_text
-        TEXT_AT STATUS_ROW, TEXT_LEFT
-        ld b, 6
-        call print
-        ld hl, armour_text
-        TEXT_AT STATUS_ROW, ARMOUR_LEFT
-        ld b, 6
-        call print
-        TEXT_AT STATUS_ROW, BAR_LEFT
-        ld b, MAX_HEALTH
-.bar:
-        push bc
-        push de
-        ld b, 6
-.bar_line:
-        inc d
-        ld a, 0x7E
-        ld (de), a
-        djnz .bar_line
-        pop de
-        inc e
-        pop bc
-        djnz .bar
-        IF HAS_WEAPON
-            ld hl, weapon_icon
-            TEXT_AT STATUS_ROW, ICON_LEFT
-            ld b, 8
-.icon:
-            push bc
-            push de
-            ld bc, 3
-            ldir
-            pop de
-            inc d
-            pop bc
-            djnz .icon
-        ENDIF
-    ENDIF
-    ld hl, LV_NAME
-    TEXT_AT TITLE_ROW, TEXT_LEFT
-    ld b, MESSAGE_LENGTH
-    ASSERT MESSAGE_LENGTH == NAME_LENGTH
-    ; fall through
-
-; Print B characters from HL at screen address DE. Leaves both just past the end.
-print:
-    push bc
-    push hl
-    push de
-    ld l, (hl)
-    ld h, 0
-    add hl, hl
-    add hl, hl
-    add hl, hl
-    ld bc, ROM_FONT
-    add hl, bc
-    ld b, 8
-.line:
-    ld a, (hl)
-    ld (de), a
-    inc hl
-    inc d
-    djnz .line
-    pop de
-    pop hl
-    pop bc
-    inc hl
-    inc e
-    djnz print
-    ret
-
-MESSAGE_LENGTH EQU 28
-title:
-    TITLE_TEXT
-TITLE_LENGTH EQU $ - title
 
     IF HAS_PLAYER
 complete_text: DB "LEVEL COMPLETE - PRESS SPACE"
@@ -142,6 +34,29 @@ show_message:
     ld (message_left), a
     ret
 
+; The player has won the level.
+level_complete:
+    ld a, (game_state)
+    or a
+    ret nz
+    ld a, COMPLETE
+    ld (game_state), a
+    ld a, 1
+    ld (player + E_KIND), a
+    ld a, SFX_COMPLETE
+    call play_sound
+    xor a
+    call start_tune
+    call is_last_level
+    ld hl, complete_text
+    jr nz, end_message
+    ld hl, won_text
+; The same for a message that waits for SPACE.
+end_message:
+    ld a, MESSAGE_STEPS
+    ld (state_timer), a
+    jr show_message
+
 print_message:
     ld a, (message_left)
     or a
@@ -165,6 +80,7 @@ message_left: DB 0
 SCORE_DUE   EQU 7               ; one bit for each pair of digits
 LIVES_DUE   EQU 8
 BARS_DUE    EQU 16
+BOSS_DUE    EQU 32
 
 update_status:
     ld hl, status_due
@@ -178,6 +94,9 @@ update_status:
     xor c
     cp BARS_DUE
     jr z, .bars
+    IF HAS_BOSS
+        jp nc, show_boss_health
+    ENDIF
     cp LIVES_DUE
     jr z, .lives
     TEXT_AT SCORE_ROW, TEXT_LEFT + 10
@@ -259,6 +178,30 @@ update_status:
     ld (hl), a
     ret
 
+    IF HAS_BOSS
+show_boss_health:
+        ld a, (LV_BOSS)
+        or a
+        ret z
+        ld b, a
+        ld a, (slots + S_HEALTH)
+        ld c, a
+        ld hl, ATTRS + BOSS_ROW * 32 + BAR_LEFT
+.cell:
+        ld (hl), 0x42           ; red
+        ld a, c
+        or a
+        jr z, .empty
+        dec c
+        jr .next
+.empty:
+        ld (hl), 0x01           ; dark blue
+.next:
+        inc l
+        djnz .cell
+        ret
+    ENDIF
+
 digits:     DB "00"
 
 ; A = points to add, in tens, as two decimal digits.
@@ -293,6 +236,7 @@ POTION_HEALTH   EQU 4
 HAZARD_DAMAGE   EQU 2
 SAFE_STEPS      EQU 40          ; time after being hurt when nothing else hurts
 DYING_STEPS     EQU 30
+MESSAGE_STEPS   EQU 20          ; before SPACE goes on from the end of a level or game
 
 ; What is happening
 PLAYING     EQU 0
@@ -373,7 +317,7 @@ next_level:
 enter_level:
     ld a, (LV_TUNE)
     call start_tune
-    ld a, SCORE_DUE | LIVES_DUE | BARS_DUE
+    ld a, SCORE_DUE | LIVES_DUE | BARS_DUE | BOSS_DUE
     ld (status_due), a
     xor a
     ld (message_left), a
@@ -419,7 +363,7 @@ start_level:
     ld (weapon_power), a
     ld a, MAX_HEALTH
     ld (health), a
-    ld a, BARS_DUE
+    ld a, BARS_DUE | BOSS_DUE
     call status_changed
     ld a, 0xFF
     ld (last_keys), a           ; a key still held does not act at once
@@ -453,6 +397,13 @@ start_level:
         call wake_next_enemy
         pop bc
         djnz .wake
+        IF HAS_BOSS
+            ld a, (LV_BOSS)
+            or a
+            jr z, .no_enemies
+            xor a
+            ld (SHOT + E_KIND), a   ; not thrown yet
+        ENDIF
 .no_enemies:
     ENDIF
     jp build_display_list
@@ -460,6 +411,11 @@ start_level:
     IF ENEMY_COUNT
 ; IX = enemy, IY = its slot
 hit_enemy:
+    IF HAS_BOSS
+        ld a, (iy + S_BEHAVIOUR)
+        cp DOES_BOSS
+        jp nc, hit_boss
+    ENDIF
     ld a, (weapon_power)
     ld c, a
     ld a, (iy + S_HEALTH)
@@ -486,7 +442,7 @@ hit_enemy:
 ; ---------------------------------------------------------------------------
 ; Once the game is running, BASIC's memory holds the lists of tiles taken off the map.
 LOGS        EQU 0x5B00
-    ASSERT LOGS + (CRUMBLE_CELLS + PICKUP_CELLS) * 4 <= SOUND_DATA
+    ASSERT LOGS + (CRUMBLE_CELLS + PICKUP_CELLS) * 4 <= EXTRA_CODE
 
 ; Taking tiles off the map. The map holds pairs of tiles, so the cell and the one
 ; to its left both change. The studio lists what each pair becomes.
@@ -754,105 +710,5 @@ weapon_power:   DB 1
 player_safe:    DB 0
     ENDIF
 
-; ---------------------------------------------------------------------------
-; A 128K has other memory to page in at 0xC000. A 48K, or a 128K in 48K mode, does not.
-find_machine:
-    ld bc, 0x7FFD
-    ld hl, 0xC000
-    ld a, ROM_BANK
-    out (c), a
-    ld e, (hl)
-    ld a, ROM_BANK | 4
-    out (c), a
-    ld a, e
-    cpl
-    ld (hl), a
-    ld a, ROM_BANK
-    out (c), a
-    ld a, (hl)
-    ld (hl), e
-    cp e
-    ld a, 1
-    jr z, .paged
-    xor a
-.paged:
-    ld (has_ay), a
-    ret
-
-; ---------------------------------------------------------------------------
-clear_screen:
-    xor a
-    out (254), a
-    ld hl, SCREEN
-    ld de, SCREEN + 1
-    ld bc, 6144
-    ld (hl), a
-    ldir
-    ld (hl), HUD_ATTR
-    ld bc, 767
-    ldir
-    ret
-
-; The game's name on an empty screen
-show_name:
-    call clear_screen
-    ld hl, ATTRS + 6 * 32       ; in yellow
-    ld b, 32
-.colour:
-    ld (hl), 0x46
-    inc l
-    djnz .colour
-    ld hl, title
-    TEXT_AT 6, (32 - TITLE_LENGTH) / 2
-    ld b, TITLE_LENGTH
-    jp print
-
-    IF HAS_PLAYER
-; ---------------------------------------------------------------------------
-show_title:
-    call show_name
-    ld hl, start_text
-    TEXT_AT 12, 6
-    ld b, 20
-    call print
-    ld hl, keys_text
-    TEXT_AT 18, 4
-    ld b, 24
-    call print
-    TEXT_AT 20, 4
-    ld b, 24
-    call print
-.release:                       ; a key still held from before does not count
-    ld a, 0x7F
-    in a, (254)
-    rra
-    jr nc, .release
-    ld a, (has_ay)
-    or a
-    jr nz, .ay
-    IF BEEPER_ROWS
-        call play_beeper_tune
-        xor a
-        out (254), a
-        ret
-    ENDIF
-.ay:
-    ld a, TITLE_TUNE
-    call start_tune
-    ei
-.wait:
-    call update_sound
-    halt
-    halt
-    ld a, 0x7F
-    in a, (254)
-    rra
-    jr c, .wait
-    jp go_quiet
-
-start_text: DB "PRESS SPACE TO START"
-keys_text:  DB "O P WALK     Q JUMP     "
-            DB "A CROUCH     SPACE SLASH"
-    ENDIF
 low_code_end:
     ASSERT low_code_end <= PAIRS

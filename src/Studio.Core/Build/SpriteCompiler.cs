@@ -87,7 +87,7 @@ public static class SpriteCompiler
         SetByte("START_Y", Math.Max(0, Placement.Y(level.Start, player?.Height ?? CachedWidth)));
         Set("MAX_PLAYER_X", right);
         Set("MAX_CAMERA_X", (level.Map.Columns - EngineFormat.WindowColumns) * Tile.Size);
-        SetByte("SPAWNS", enemies.Count);
+        SetByte("SPAWNS", Spawns(project, level));
         SetByte("LEFT_CHANGES", tiles.LeftRemoved.Count);
         SetByte("RIGHT_CHANGES", tiles.RightRemoved.Count);
         SetByte("TUNE", tune);
@@ -99,10 +99,60 @@ public static class SpriteCompiler
             Set(list, data.Here);
             foreach (var change in changes) data.Bytes(change.From, change.To, (int)change.Pickup);
         }
+        if (BossOf(project, level) is { } big && project.Sprites.FindIndex(s => s.Role == SpriteRole.Shot) is >= 0 and var shot)
+        {
+            var (i, boss) = (big.Sprite, project.Sprites[big.Sprite]);
+            if (project.Sprites.Count(s => s.Role == SpriteRole.Shot) > 1) messages.Add($"Only the first Shot sprite is used: '{project.Sprites[shot].Name}'");
+            WriteShifted(data, $"enemy{i}", Half(boss, 1), messages);
+            WriteShifted(data, $"enemy{i}t", Half(boss, 0), []);
+            WriteShifted(data, $"enemy{shot}", project.Sprites[shot], messages);
+            SetByte("BOSS", boss.Health);
+            Set("BOSS_WALK", data[$"enemy{i}_walk"]);
+            Set("BOSS_ATTACK", data[$"enemy{i}_attack"]);
+            Set("SPAWN_LIST", data.Here);
+            var (x, y) = (Math.Clamp(Placement.X(big.At, boss.Width), 0, right), Placement.Y(big.At, boss.Height));
+            var (from, to) = (Math.Max(0, x - big.Left * 8), Math.Min(right, x + big.Right * 8));
+            Spawn(data, $"enemy{i}", SpriteAnimation.Walk, (x, y + boss.Height / 2), (from, to), EngineFormat.BossBehaviour, boss);
+            Spawn(data, $"enemy{i}t", SpriteAnimation.Walk, (x, y), (from, to), EngineFormat.BossBehaviour + 1, boss);
+            Spawn(data, $"enemy{shot}", SpriteAnimation.Fly, (x, y), (0, right), EngineFormat.BossBehaviour + 2, project.Sprites[shot]);
+            return new LevelSprites(data, messages);
+        }
         foreach (var i in enemies.Select(e => e.Sprite).Distinct().Order()) WriteShifted(data, $"enemy{i}", project.Sprites[i], messages);
         Set("SPAWN_LIST", data.Here);
         foreach (var enemy in enemies) WriteSpawn(data, enemy, project.Sprites[enemy.Sprite], right);
         return new LevelSprites(data, messages);
+    }
+
+    public static EnemySpawn? BossOf(GameProject project, GameLevel level) =>
+        level.Enemies.Find(e => project.Sprites[e.Sprite].Role == SpriteRole.Boss);
+
+    /// <summary>How many things the engine has to wake: a boss is two halves and a shot.</summary>
+    public static int Spawns(GameProject project, GameLevel level) =>
+        !project.Sprites.Any(s => s.Role == SpriteRole.Player) ? 0
+        : BossOf(project, level) is null ? level.Enemies.Count : EngineFormat.ActiveEnemies;
+
+    /// <summary>The upper (0) or lower (1) half of a boss, with its share of the boxes and of the outline.</summary>
+    private static Sprite Half(Sprite boss, int which)
+    {
+        const int height = Sprite.BossHeight / 2;
+        var top = which * height;
+        var half = new Sprite(boss.Width, height) { Name = boss.Name, Role = boss.Role, Outline = false };
+        Box? Share(Box box)
+        {
+            var (from, to) = (Math.Max(box.Y, top), Math.Min(box.Y + box.Height, top + height));
+            return from < to ? new Box(box.X, from - top, box.Width, to - from) : default(Box);
+        }
+        foreach (var frame in boss.Frames)
+        {
+            var part = new SpriteFrame(boss.Width, height) { Hurtbox = Share(Body(frame)), Hitbox = Share(Attack(boss, frame)) };
+            for (var y = 0; y < height; y++)
+                for (var x = 0; x < boss.Width; x++)
+                    part[x, y] = frame[x, y + top] == SpritePixel.Ink ? SpritePixel.Ink
+                        : frame.IsSolid(x, y + top, boss.Outline) ? SpritePixel.Paper : SpritePixel.Clear;
+            half.Frames.Add(part);
+        }
+        half.Animations.AddRange(boss.Animations);
+        return half;
     }
 
     private static void WriteCached(DataBlock data, string label, Sprite sprite, List<string> messages)
@@ -128,6 +178,7 @@ public static class SpriteCompiler
     private static void WriteShifted(DataBlock data, string label, Sprite sprite, List<string> messages)
     {
         var table = new List<(int Address, int Count, int Height, int First, int Top)>();
+        var written = new Dictionary<string, int>(); // frames that look the same share their data
         for (var f = 0; f < sprite.Frames.Count; f++)
             foreach (var left in new[] { false, true })
                 for (var shift = 0; shift < EngineFormat.Shifts; shift++)
@@ -139,14 +190,20 @@ public static class SpriteCompiler
                     // Skip byte columns that are empty at this shift: they cost time to draw.
                     var used = Enumerable.Range(0, width).Where(c => rows.Any(r => r[c].Mask != 0xFF)).ToList();
                     var (first, count) = used.Count == 0 ? (0, 1) : (used[0], used[^1] - used[0] + 1);
-                    data.Word(0); // two spare bytes for the interrupt routine
-                    data.Mark($"{label}_f{f}{(left ? "l" : "r")}{pixels}");
-                    table.Add((data.Here, count, height, first, top));
-                    data.Bytes(rows.Skip(top).Take(height).SelectMany((r, line) =>
+                    byte[] bytes = [.. rows.Skip(top).Take(height).SelectMany((r, line) =>
                     {
                         var cells = r.Skip(first).Take(count);
                         return (line % 2 == 0 ? cells : cells.Reverse()).SelectMany(b => new[] { b.Mask, b.Pixels });
-                    }));
+                    })];
+                    var look = Convert.ToHexString(bytes);
+                    if (!written.TryGetValue(look, out var address))
+                    {
+                        data.Word(0); // two spare bytes for the interrupt routine
+                        written[look] = address = data.Here;
+                        data.Bytes(bytes);
+                    }
+                    data.Labels[$"{label}_f{f}{(left ? "l" : "r")}{pixels}"] = address;
+                    table.Add((address, count, height, first, top));
                 }
         data.Mark($"{label}_frames");
         foreach (var (address, count, height, first, top) in table)
@@ -184,15 +241,24 @@ public static class SpriteCompiler
         var (above, below) = Reach(sprite.Behaviour);
         var y = Math.Clamp(Placement.Y(enemy.At, sprite.Height), above, TileMap.Rows * Tile.Size - sprite.Height - below);
         var label = $"enemy{enemy.Sprite}";
-        data.Word(x);
-        // Facing right makes an enemy move right first, so one that cannot must face left.
-        data.Bytes(y, to > x ? 0 : 1);
-        foreach (var value in new[] { data[$"{label}_frames"], data[$"{label}_walk"], from, to }) data.Word(value);
         // A rope does no harm and scores nothing, so it says there where the player's 24x24 frame hangs.
         var (damage, points) = sprite.Behaviour == Behaviour.Swing
             ? (sprite.Width / 2 - CachedWidth / 2, sprite.Height - 8)
             : (sprite.Damage, Bcd(sprite.Points / 10));
-        data.Bytes((int)sprite.Behaviour, sprite.Health, damage, points);
+        Spawn(data, label, SpriteAnimation.Walk, (x, y), (from, to), (int)sprite.Behaviour, sprite.Health, damage, points);
+    }
+
+    private static void Spawn(DataBlock data, string label, string animation, (int X, int Y) at, (int From, int To) ground, int behaviour, Sprite sprite) =>
+        Spawn(data, label, animation, at, ground, behaviour, sprite.Health, sprite.Damage, Bcd(sprite.Points / 10));
+
+    /// <summary>One enemy as the engine reads it when it wakes.</summary>
+    private static void Spawn(DataBlock data, string label, string animation, (int X, int Y) at, (int From, int To) ground, int behaviour, int health, int damage, int points)
+    {
+        data.Word(at.X);
+        // Facing right makes an enemy move right first, so one that cannot must face left.
+        data.Bytes(at.Y, ground.To > at.X ? 0 : 1);
+        foreach (var value in new[] { data[$"{label}_frames"], data[$"{label}_{animation}"], ground.From, ground.To }) data.Word(value);
+        data.Bytes(behaviour, health, damage, points);
         data.Word(data[$"{label}_boxes"]);
     }
 
@@ -219,7 +285,7 @@ public static class SpriteCompiler
 
     /// <summary>Enemies hurt with their whole body unless an attack box says otherwise. Weapons need a box.</summary>
     public static Box Attack(Sprite sprite, SpriteFrame frame) =>
-        frame.Hitbox ?? (sprite.Role == SpriteRole.Enemy ? Body(frame) : default);
+        frame.Hitbox ?? (sprite.Role is SpriteRole.Enemy or SpriteRole.Boss or SpriteRole.Shot ? Body(frame) : default);
 
     private static (byte Mask, byte Pixels)[][] Rows(Sprite sprite, SpriteFrame frame, bool left, int shift, int width)
     {

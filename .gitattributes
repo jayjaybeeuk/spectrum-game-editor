@@ -1,0 +1,4 @@
+# The same bytes on every system: tests and builds compare them.
+* text=auto eol=lf
+*.ym binary
+*.png binary

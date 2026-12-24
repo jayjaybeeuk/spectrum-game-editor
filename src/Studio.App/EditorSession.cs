@@ -213,10 +213,11 @@ public sealed class EditorSession
     /// <summary>Returns false if there is no enemy sprite to place, or no room for more.</summary>
     public bool AddEnemy(Cell at)
     {
-        if (Project.Sprites.ElementAtOrDefault(EnemySprite)?.Role != SpriteRole.Enemy || Level.Enemies.Count >= EngineFormat.MaxEnemies) return false;
+        if (Project.Sprites.ElementAtOrDefault(EnemySprite)?.IsFoe != true || Level.Enemies.Count >= EngineFormat.MaxEnemies) return false;
         Edit(() =>
         {
-            Level.Enemies.Add(new EnemySpawn(EnemySprite, at, 3, 3));
+            var patrol = Project.Sprites[EnemySprite].Role == SpriteRole.Boss ? 12 : 3;
+            Level.Enemies.Add(new EnemySpawn(EnemySprite, at, patrol, patrol));
             SelectedEnemy = Level.Enemies.Count - 1;
         });
         return true;
@@ -247,8 +248,8 @@ public sealed class EditorSession
     {
         SelectedBlock = Math.Clamp(SelectedBlock, 0, Math.Max(0, Project.Blocks.Count - 1));
         SelectedEnemy = Math.Clamp(SelectedEnemy, 0, Math.Max(0, Level.Enemies.Count - 1));
-        if (Project.Sprites.ElementAtOrDefault(EnemySprite)?.Role != SpriteRole.Enemy)
-            EnemySprite = Math.Max(0, Project.Sprites.FindIndex(s => s.Role == SpriteRole.Enemy));
+        if (Project.Sprites.ElementAtOrDefault(EnemySprite)?.IsFoe != true)
+            EnemySprite = Math.Max(0, Project.Sprites.FindIndex(s => s.IsFoe));
     }
 
     /// <summary>Call once before a change; a whole mouse stroke then undoes in one step.</summary>
@@ -303,6 +304,7 @@ public sealed class EditorSession
     public void AddSprite(SpriteRole role, int width, int height) => EditSprites(() =>
     {
         var sprite = new Sprite(width, height) { Role = role, Name = $"{role} {Project.Sprites.Count + 1}" };
+        if (role == SpriteRole.Boss) (sprite.Health, sprite.Damage, sprite.Points) = (12, 2, 500);
         sprite.Frames.Add(new SpriteFrame(width, height));
         foreach (var name in SpriteAnimation.NamesFor(role))
             sprite.Animations.Add(new SpriteAnimation { Name = name, Steps = { new AnimationStep(0, 4) } });

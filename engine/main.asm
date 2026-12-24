@@ -292,6 +292,9 @@ NEXT        EQU PIXELS + 6                  ; operand of "ld iy,next row"
 ROW_SIZE    EQU PIXELS + 14
     ASSERT after_rows - row_code == WIN_ROWS * ROW_SIZE
 
+    IF HAS_PLAYER
+        INCLUDE "sprites.asm"
+    ELSE
 ; ---------------------------------------------------------------------------
 ; O and P scroll. Until one is pressed the room pans back and forth by itself.
 update_camera:
@@ -348,9 +351,6 @@ move_left:
     ld (camera_x), hl
     or 1
     ret
-
-    IF HAS_PLAYER
-        INCLUDE "sprites.asm"
     ENDIF
 
 ; ---------------------------------------------------------------------------
@@ -358,9 +358,14 @@ camera_x:   DW 0
 pair_page:  DB PAIRS / 256
 drawn_column: DB 0xFF           ; no real column, so the first drawing does the colours
 colours_due: DB 0
+    IF !HAS_PLAYER
 auto_pan:   DB 1                ; 0 = off, 1 = right, 2 = left
+    ENDIF
 code_end:
     ASSERT code_end <= MAP
+
+    ORG EXTRA_CODE
+    INCLUDE "screens.asm"
 
     ORG LOW_CODE
     INCLUDE "levels.asm"
@@ -374,7 +379,7 @@ sound_data:
     ASSERT $ <= LOW_CODE
 
     IFNDEF MACHINE_128
-        SAVEBIN "low.bin", SOUND_DATA, low_code_end - SOUND_DATA
+        SAVEBIN "low.bin", EXTRA_CODE, low_code_end - EXTRA_CODE
         SAVEBIN "code.bin", IM2_TABLE, code_end - IM2_TABLE
     ENDIF
 

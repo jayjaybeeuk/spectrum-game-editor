@@ -1,0 +1,55 @@
+# Makes the Windows package on Windows, then tries it on a second machine that has had nothing installed for it.
+# Runs by hand, or for a tag such as v0.7.
+name: Windows package
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - name: Get the assembler          # package-windows.sh checks it is the right file
+        run: curl -fsSLo sjasmplus.zip https://github.com/z00m128/sjasmplus/releases/download/v1.24.1/sjasmplus-1.24.1.win.zip
+      - name: Package
+        run: tools/package-windows.sh sjasmplus.zip
+      - name: Editor and build tests
+        run: SPECTRUM_STUDIO_SJASMPLUS="$(cygpath -w "$PWD/dist/SpectrumStudio/sjasmplus.exe")" dotnet test tests/Studio.Tests
+      - uses: actions/upload-artifact@v4
+        with: { name: SpectrumStudio-win-x64, path: dist/SpectrumStudio, if-no-files-found: error }
+
+  try-it:
+    needs: package
+    runs-on: windows-latest
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: SpectrumStudio-win-x64, path: "My Studio" }     # a space, as real folders have
+      - name: Build the demo game
+        run: |
+          $p = Start-Process "My Studio/SpectrumStudio.exe" -ArgumentList '--build', '"My Studio/samples/test-room.json"', 'game' -PassThru -Wait
+          Get-Content game/build.log
+          if ($p.ExitCode -ne 0) { throw "The build failed with exit code $($p.ExitCode)" }
+          Get-FileHash game/game.tap, game/game.tzx, game/game128.sna | Format-List Path, Hash
+      - name: Open the window
+        run: |
+          $p = Start-Process "My Studio/SpectrumStudio.exe" -ArgumentList '"My Studio/samples/test-room.json"' -PassThru
+          for ($i = 0; $i -lt 60 -and -not $p.MainWindowTitle; $i++) { Start-Sleep 1; $p.Refresh(); if ($p.HasExited) { throw "It stopped with exit code $($p.ExitCode)" } }
+          if (-not $p.MainWindowTitle) { throw "No window appeared" }
+          "Window: $($p.MainWindowTitle)"
+          Start-Sleep 5
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $shot = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+          [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
+          $shot.Save("$PWD/game/window.png")
+          Stop-Process $p
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: demo-game-and-screenshot, path: game }

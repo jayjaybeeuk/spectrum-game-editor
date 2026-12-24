@@ -16,11 +16,11 @@ public class GameTests
     {
         var project = DemoProject.Create();
         project.Levels[2].Tune = new Tune(project.Levels[0].Tune!.Name, project.Levels[0].Tune!.Registers, project.Levels[0].Tune!.LoopFrame); // a copy
-        project.Levels[1].Tune = null;
+        project.Levels[1].Tune = project.Levels[3].Tune = null;
         var json = project.ToJson();
         Assert.Equal(2, json.Split("\"data\"").Length - 1); // the title's and one for two levels
         var again = GameProject.FromJson(json);
-        Assert.Equal(["THE OLD ROAD", "THE DEEP CAVES", "THE CASTLE"], again.Levels.Select(l => l.Name));
+        Assert.Equal(["THE OLD ROAD", "THE DEEP CAVES", "THE CASTLE", "THE HORNED KING"], again.Levels.Select(l => l.Name));
         Assert.Same(again.Levels[0].Tune, again.Levels[2].Tune);
         Assert.Null(again.Levels[1].Tune);
         Assert.Equal(json, again.ToJson());
@@ -136,7 +136,7 @@ public class GameTests
     {
         var project = DemoProject.Create();
         var gem = (byte)project.Tiles.FindIndex(t => t.Name == "Gem");
-        while (project.Levels.Count < GameProject.MaxLevels) project.Levels.Add(project.Levels[project.Levels.Count % 3].Copy());
+        while (project.Levels.Count < GameProject.MaxLevels) project.Levels.Add(project.Levels[project.Levels.Count % 4].Copy());
         for (var i = 0; i < project.Levels.Count; i++)
         {
             var registers = new byte[100 * 14];
@@ -168,15 +168,16 @@ public class GameTests
         var before = session.Project.ToJson();
         session.SelectLevel(1);
         session.AddLevel(copySelected: true);
-        Assert.Equal(["THE OLD ROAD", "THE DEEP CAVES", "THE DEEP CAVES COPY", "THE CASTLE"], Names());
+        Assert.Equal(["THE OLD ROAD", "THE DEEP CAVES", "THE DEEP CAVES COPY", "THE CASTLE", "THE HORNED KING"], Names());
         Assert.Equal(2, session.SelectedLevel);
         session.Edit(() => session.Level.Map[5, 5] = 1);
         Assert.NotEqual(1, session.Project.Levels[1].Map[5, 5]); // a copy, not the same level
         session.MoveLevel(1);
         Assert.Equal((3, "THE DEEP CAVES COPY"), (session.SelectedLevel, Names()[3]));
         session.MoveLevel(1);
+        session.MoveLevel(1); // already last
         session.DeleteLevel();
-        Assert.Equal((2, 3), (session.SelectedLevel, session.Project.Levels.Count));
+        Assert.Equal((3, 4), (session.SelectedLevel, session.Project.Levels.Count));
         session.SelectLevel(0);
         while (session.CanUndo) session.Undo();
         Assert.Equal(before, session.Project.ToJson());
@@ -194,7 +195,7 @@ public class GameTests
         var session = new EditorSession(DemoProject.Create());
         session.SelectSprite(2);
         session.DeleteSprite();
-        Assert.All(session.Project.Levels.SelectMany(l => l.Enemies), e => Assert.Equal(SpriteRole.Enemy, session.Project.Sprites[e.Sprite].Role));
+        Assert.All(session.Project.Levels.SelectMany(l => l.Enemies), e => Assert.True(session.Project.Sprites[e.Sprite].IsFoe));
         GameProject.FromJson(session.Project.ToJson());
     }
 }

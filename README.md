@@ -3,7 +3,7 @@
 A tile and level editor that builds side-scrolling games for the ZX Spectrum 48K and 128K.
 So far: tile, map, sprite, animation and sound editors, and an engine that scrolls 2 pixels at 25 fps
 with a player, a weapon and three enemies on screen. The player walks, jumps, crouches, climbs and
-fights through up to 16 levels made in the studio, with hazards, pickups, health, lives and a score.
+fights through up to 16 levels made in the studio, with hazards, pickups, health, lives, a score and bosses.
 A 128K has music and effects on its sound chip. A 48K has beeper effects and a title tune.
 
 | Folder | Contents |
@@ -13,7 +13,8 @@ A 128K has music and effects on its sound chip. A 48K has beeper effects and a t
 | `src/Studio.Cli` | `studio new`, `studio build` and `studio tune` |
 | `samples/music` | The demo's tunes, made by `tools/make_demo_music.py` |
 | `engine` | Z80 engine (sjasmplus syntax) |
-| `tools` | Checks against a simulated Spectrum |
+| `tools` | Checks against a simulated Spectrum, and the Windows packaging |
+| `docs/RELEASE-CHECK.md` | What to check on a real PC and a real Spectrum |
 
 ## Set up (macOS)
 
@@ -21,8 +22,15 @@ A 128K has music and effects on its sound chip. A 48K has beeper effects and a t
     git clone --branch v1.24.1 --recurse-submodules https://github.com/z00m128/sjasmplus .toolchain/sjasmplus-src
     make -C .toolchain/sjasmplus-src
 
-On Windows, install the .NET 10 SDK and put `sjasmplus.exe` on PATH or beside the app.
+To work on it in Windows, install the .NET 10 SDK and put `sjasmplus.exe` on PATH or beside the app.
 `SPECTRUM_STUDIO_SJASMPLUS` can point to it anywhere else.
+
+## Windows package
+
+`tools/package-windows.sh sjasmplus-1.24.1.win.zip` makes `dist/SpectrumStudio`, a folder that needs nothing else installed.
+The zip is the [official one](https://github.com/z00m128/sjasmplus/releases/tag/v1.24.1), and the script checks it is unchanged.
+The "Windows package" workflow on GitHub does the same on Windows, then tries the result on a second machine.
+`SpectrumStudio.exe --build PROJECT.json FOLDER` builds a game without opening the window, and writes `build.log` there.
 
 ## Use
 
@@ -43,6 +51,7 @@ Hold Q while falling to grab a ladder or rope. On a swinging rope, press Q again
 | File | For |
 |---|---|
 | `game.tap`, `game.tzx` | The whole game, for either machine |
+| `game.wav` | The sound of the tape, to play into a real Spectrum |
 | `game128.sna` | The whole game on a 128K, ready to start |
 | `game.sna` | A 48K with the first level loaded. Insert `game.tap` for the rest |
 
@@ -76,6 +85,9 @@ From the command line: `studio build PROJECT.json [FOLDER] [FIRST LEVEL]`.
   and a pickup cannot sit right beside a crumbling tile.
 - **Enemies** patrol the number of cells you choose. A level holds 32, but only three can be awake at once.
   The Sprites tab sets how each kind behaves (Patrol, Fly, Jump, or Swing for a rope), its health, damage and points.
+- **A boss** has a level to itself, with no Exit: beating it completes the level. Place it with the Enemies tool, with a wide patrol.
+  It needs a Shot sprite to throw. It walks towards the player, stops to wind up, and throws low and high shots by turns,
+  to jump over and crouch under. A sword knocks them away. Below half its health it attacks more often.
 - Ladders and ropes need a clear column each side, and cannot be in the first or last column.
 - A standing jump rises 42 pixels, just over five tiles.
 - "Level checks" lists mistakes such as a missing exit. It cannot tell whether a level can be finished, but
@@ -85,7 +97,9 @@ From the command line: `studio build PROJECT.json [FOLDER] [FIRST LEVEL]`.
 
 ## Sprite rules
 
-- One player (24x24), one weapon (24x8 or 24x24) and as many enemy types as fit.
+- One player (24x24), one weapon (24x8 or 24x24), as many enemy and boss types as fit, and one shot (16x8) for bosses.
+- A boss is 24x48 and takes most of a level's sprite memory: about 1,300 bytes for each different half of a pose.
+  Halves that repeat are stored once, and halves that are symmetrical take half as much.
 - Sprites take the colour of the scenery behind them, so keep busy solid colours away from the action.
 - Enemies cost the most memory: each frame is stored eight times (four shifts, two directions).
   Only the kinds a level uses count towards that level, so different levels can have different enemies.

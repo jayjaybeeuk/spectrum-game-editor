@@ -86,7 +86,7 @@ class Computer:
             self.mem[a] = rng.randrange(256)
         self.tape = BadTape(self.machine, rng, **tape)
         # As the tape's first part leaves things (that part is checked with real pulses elsewhere).
-        for name, address in ("low.bin", SYM["SOUND_DATA"]), ("code.bin", SYM["IM2_TABLE"]):
+        for name, address in ("low.bin", SYM["EXTRA_CODE"]), ("code.bin", SYM["IM2_TABLE"]):
             for i, value in enumerate(read(name)):
                 self.mem[address + i] = value
         first = next(i for i, b in enumerate(self.tape.good) if b[0] == 1)

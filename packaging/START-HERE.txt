@@ -1,0 +1,15 @@
+SPECTRUM STUDIO
+
+1. Unzip this whole folder somewhere you can write to, such as Documents.
+2. Run SpectrumStudio.exe. It is not signed, so Windows may ask you to confirm:
+   choose "More info", then "Run anyway".
+3. Choose Open and pick samples\test-room.json, the demo game.
+4. Choose Build. The game appears in samples\build:
+     game.tap, game.tzx   for emulators and tape-loading devices
+     game.wav             the sound of the tape, for a real Spectrum
+     game.sna, game128.sna  snapshots
+5. To use "Build and run", choose your emulator first with "Choose emulator...".
+
+Nothing else needs installing. sjasmplus.exe must stay beside SpectrumStudio.exe.
+Games you make contain ZX0: please say so in your game's documentation.
+Licences are in the licences folder and THIRD-PARTY.md.

@@ -23,6 +23,10 @@ WAVE = [0, 2, 3, 4, 6, 7, 7, 8, 8, 8, 7, 7, 6, 4, 3, 2]
 WAVE += [-w for w in WAVE]
 BODY = (6, 12, 17)
 SAFE, DYING_TIME, HIT_TIME, CRUMBLE_TIME = 40, 30, 16, 12
+MESSAGE_TIME = 20               # before Space leaves a message
+PAUSE = MESSAGE_TIME + 4        # how long the games played here wait
+# A boss walks, winds up, and throws a shot part of the way through its attack.
+CALM_WALK, ANGRY_WALK, ATTACK, THROW, BOSS_DYING, SHOT_SPEED = 50, 26, 24, 12, 50, 4
 
 
 class Kind:
@@ -34,7 +38,7 @@ class Kind:
         steps = lambda text: [tuple(map(int, s.split("x"))) for s in text.split()]
         self.animations = {a["name"]: steps(a["steps"]) or [(0, 4)] for a in data["animations"]}
         self.bodies = [f["hurtbox"] or self.ink(f["pixels"]) for f in data["frames"]]
-        self.attacks = [f["hitbox"] or (b if self.role == "Enemy" else None) for f, b in zip(data["frames"], self.bodies)]
+        self.attacks = [f["hitbox"] or (b if self.role in ("Enemy", "Boss", "Shot") else None) for f, b in zip(data["frames"], self.bodies)]
         foe = data.get("enemy") or {}
         self.does, self.health = foe.get("behaviour", "Patrol"), foe.get("health", 1)
         self.damage, self.points = foe.get("damage", 1), foe.get("points", 100)
@@ -65,7 +69,7 @@ def overlap(a, b):
 
 
 class Foe:
-    __slots__ = ("spawn", "x", "y", "facing", "at", "left", "phase", "blink", "health")
+    __slots__ = ("spawn", "x", "y", "facing", "at", "left", "phase", "blink", "health", "anim", "hidden")
 
     def copy(self):
         f = Foe.__new__(Foe)
@@ -115,6 +119,12 @@ class Level:
             y = max(above, min(e["row"] * 8 + 8 - k.height, 112 - k.height - below))
             low = max(12 - k.width // 2 if k.does == "Swing" else 0, x - 8 * e["left"])
             self.spawns.append((k, x, y, low, min(self.max_x, x + 8 * e["right"])))
+        # A boss has the level to itself: it is spawn 0, and what it throws is spawn 2.
+        # (Spawn 1 is the engine's own business: it draws a boss in two halves.)
+        self.boss = next((s for s in self.spawns if s[0].role == "Boss"), None)
+        if self.boss:
+            shot = next(k for k in kinds if k.role == "Shot")
+            self.spawns = [self.boss, None, (shot, 0, 0, 0, self.max_x)]
 
     @staticmethod
     def read(path):
@@ -159,6 +169,9 @@ class Level:
         s.foes = [None] * min(3, len(self.spawns))
         s.status = ("asleep",) * len(self.spawns)
         s.next = -1
+        if self.boss:
+            self.meet_boss(s)
+            return
         for _ in self.spawns:
             self.wake(s, True)
 
@@ -216,6 +229,7 @@ class Level:
             return
         f = Foe()
         f.spawn, f.x, f.y, f.facing, f.at, f.phase, f.blink, f.health = n, x, y, int(high <= x), 0, 0, 0, kind.health
+        f.anim, f.hidden = "walk", False
         f.left = kind.animation("walk")[0][1]
         s.foes[s.foes.index(None)] = f
         s.status = s.status[:n] + ("awake",) + s.status[n + 1:]
@@ -228,7 +242,67 @@ class Level:
         elif low != high:
             f.facing ^= 1
 
+    # --- the boss
+    def meet_boss(self, s):
+        for n in (0, 2):
+            kind, x, y, low, high = self.spawns[n]
+            f = Foe()
+            f.spawn, f.x, f.y, f.facing, f.at, f.phase, f.blink, f.health = n, x, y, int(high <= x), 0, 0, 0, kind.health
+            f.anim, f.hidden = "fly" if n else "walk", bool(n)
+            f.left = kind.animation(f.anim)[0][1]
+            s.foes[n] = f
+        s.status = ("awake",) * 3
+
+    def move_boss(self, s):
+        boss, _, shot = s.foes
+        if not boss.hidden:
+            self.think(s, boss, shot)
+        if not shot.hidden:
+            shot.at, shot.left, _ = self.tick(self.spawns[2][0].animation("fly"), shot.at, shot.left)
+            shot.x += -SHOT_SPEED if shot.facing else SHOT_SPEED
+            shot.hidden = not 0 <= shot.x < self.max_x
+
+    def think(self, s, boss, shot):
+        kind, _, _, low, high = self.spawns[0]
+        if boss.blink:
+            boss.blink -= 1
+            if not boss.blink and not boss.health:
+                if s.mode != GROUND:
+                    boss.blink = 1              # wait for the player to land
+                else:
+                    boss.hidden = True
+                    if s.doing == PLAYING:
+                        self.complete(s)
+                    return
+        if not boss.health:
+            return
+        boss.at, boss.left, _ = self.tick(kind.animation(boss.anim), boss.at, boss.left)
+        if not 0 <= boss.x - s.camera < 208:
+            return
+        def pose(name):
+            if boss.anim != name:
+                boss.anim, boss.at, boss.left = name, 0, kind.animation(name)[0][1]
+        if not boss.phase:
+            pose("walk")
+            boss.phase = ATTACK + (CALM_WALK if boss.health > kind.health // 2 else ANGRY_WALK)
+        boss.phase -= 1
+        if boss.phase == ATTACK:
+            pose("attack")
+        elif boss.phase == THROW:
+            shot.phase ^= 1                     # low, then high, and so on
+            shot.x, shot.y, shot.facing = boss.x + 4, boss.y + 24 + 16 * shot.phase, boss.facing
+            shot.hidden = False
+        elif boss.phase > ATTACK and s.steps % 2 == 0:
+            self.walk(boss, low, high)
+            boss.facing = int(s.x < boss.x)
+
+    def complete(self, s):
+        s.doing, s.timer = COMPLETE, MESSAGE_TIME
+        self.hear(s, "Complete")
+
     def move_foes(self, s):
+        if self.boss:
+            return self.move_boss(s)
         for i, f in enumerate(s.foes):
             if not f:
                 continue
@@ -319,7 +393,7 @@ class Level:
                 self.hear(s, "Crumble")
             s.crumbling = tuple((t - 1, c) if t else (0, None) for t, c in s.crumbling)
         self.move_foes(s)
-        if self.spawns:
+        if self.spawns and not self.boss:
             for _ in range(4):
                 self.wake(s)
         if keys & UP:
@@ -337,13 +411,15 @@ class Level:
                 if s.lives:
                     self.begin(s)
                 else:
-                    s.doing = GAME_OVER
+                    s.doing, s.timer = GAME_OVER, MESSAGE_TIME
                     self.hear(s, "GameOver")
-        elif new & SLASH:
+        elif new & SLASH and not s.timer:
             steps, s = s.steps, self.next.follow(s) if s.doing == COMPLETE and self.next else self.first.new_game()
             s.steps = steps
-        elif s.doing == COMPLETE:
-            self.pose(s, "idle")
+        else:
+            s.timer = max(0, s.timer - 1)
+            if s.doing == COMPLETE:
+                self.pose(s, "idle")
         return s
 
     def act(self, s, keys, new):
@@ -467,8 +543,7 @@ class Level:
                     self.take(s, self.pickups[self.tiles[c[1]][c[0]]])
         feet = self.at(s, s.x + 8, s.y + 20) | self.at(s, s.x + 15, s.y + 20)
         if feet & EXIT:
-            s.doing = COMPLETE
-            self.hear(s, "Complete")
+            self.complete(s)
         elif feet & HAZARD:
             self.damage(s, 2)
         s.camera = self.camera(s.x)
@@ -500,10 +575,13 @@ class Level:
     def fight(self, s):
         def box(f, which):
             kind = self.spawns[f.spawn][0]
-            return kind.box(getattr(kind, which), kind.animation("walk")[f.at][0], f.x, f.y, f.facing)
+            return kind.box(getattr(kind, which), kind.animation(f.anim)[f.at][0], f.x, f.y, f.facing)
         reach = self.reach(s)
         for i, f in enumerate(s.foes):
-            if reach and f and not f.blink and self.spawns[f.spawn][0].does != "Swing" and overlap(reach, box(f, "bodies")):
+            if reach and f and not f.hidden and not f.blink and self.spawns[f.spawn][0].does != "Swing" and overlap(reach, box(f, "bodies")):
+                if self.boss:
+                    self.hit_boss(s, f)
+                    continue
                 f.health -= s.power
                 f.blink = HIT_TIME
                 self.hear(s, "HitEnemy")
@@ -514,13 +592,57 @@ class Level:
                     s.status = s.status[:f.spawn] + ("beaten",) + s.status[f.spawn + 1:]
         body = self.player.box(self.player.bodies, self.player.animation(s.anim)[s.at][0], s.x, s.y, s.facing)
         for f in s.foes:
-            if f and not s.safe and self.spawns[f.spawn][0].does != "Swing" and overlap(body, box(f, "attacks")):
+            if f and not f.hidden and not s.safe and f.health and self.spawns[f.spawn][0].does != "Swing" and overlap(body, box(f, "attacks")):
                 return self.damage(s, self.spawns[f.spawn][0].damage)
 
+    def hit_boss(self, s, f):
+        self.hear(s, "HitEnemy")
+        if f.spawn:                             # a shot can be knocked away
+            f.hidden = True
+            return
+        f.health, f.blink = max(0, f.health - s.power), HIT_TIME
+        if not f.health:
+            self.hear(s, "BeatEnemy")
+            s.score += self.boss[0].points
+            f.blink, s.foes[2].hidden = BOSS_DYING, True
+
     # --- finding a way through
+    def beat_boss(self, start, hold=4, width=80, most=3000):
+        """Keys that beat the boss without losing a life, or None: keeps the most promising games and tries every key in each."""
+        def worth(s):
+            boss = s.foes[0]                    # best fought from a sword's length away
+            return -60 * boss.health + 45 * s.health + 30 * s.armour + 10 * (s.power > 1) - 0.3 * abs(abs(s.x - boss.x) - 22)
+        games = [(start, None)]
+        for _ in range(0, most, hold):
+            found = {}
+            for s, path in games:
+                for keys in (0, R, L, R | UP, L | UP, UP, DOWN, SLASH):
+                    n, steps = s, 0
+                    while steps < hold and n.doing == PLAYING:
+                        n, steps = self.step(n, keys), steps + 1
+                    if n.doing == DYING:
+                        continue
+                    then = keys, steps, path
+                    if n.doing == COMPLETE:
+                        out = []
+                        while then:
+                            held, count, then = then
+                            out[:0] = [held] * count
+                        return out
+                    boss, _, shot = n.foes
+                    k = (n.x // 4, n.y // 4, n.mode, n.health, n.armour, n.keys & (UP | SLASH), n.facing, boss.health, boss.x // 4, boss.phase // 4, shot.hidden)
+                    if k not in found or worth(n) > worth(found[k][0]):
+                        found[k] = n, then
+            games = sorted(found.values(), key=lambda g: -worth(g[0]))[:width]
+            if not games:
+                return None
+        return None
+
     def solve(self, start=None, hold=4, most=400_000):
         """Keys for each step that reach the exit without losing a life, or None.
         Looks first where the exit is closest, so it is quick but not always the shortest way."""
+        if self.boss:
+            return self.beat_boss(start or self.start)
         exits = [c * 8 for row in self.cells for c, f in enumerate(row) if f & EXIT]
         if not exits:
             return None
@@ -569,7 +691,7 @@ class Level:
                 return None
             if not level.next:
                 return keys
-            for held in [0] * 12 + [SLASH]:
+            for held in [0] * PAUSE + [SLASH]:
                 s = level.step(s, held)
                 keys.append(held)
 
@@ -591,7 +713,7 @@ class Level:
         return keys, s
 
     def worth_a_swing(self, s):
-        if s.mode != GROUND or not self.weapon:
+        if s.mode != GROUND or not self.weapon or self.boss:
             return False
         t = self.step(self.step(s, 0), SLASH)
         for _ in range(11):
