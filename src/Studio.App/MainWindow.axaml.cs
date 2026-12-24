@@ -356,8 +356,21 @@ public partial class MainWindow : Window
 
     private async Task<bool> ChooseEmulator()
     {
-        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Choose your Spectrum emulator" });
-        if (files.FirstOrDefault()?.TryGetLocalPath() is not { } path) return false;
+        const string title = "Choose your Spectrum emulator";
+        IReadOnlyList<IStorageItem> chosen = OperatingSystem.IsMacOS() // where an application is a folder, which the file picker leaves out
+            ? await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+                { Title = title, SuggestedStartLocation = await StorageProvider.TryGetFolderFromPathAsync("/Applications") })
+            : await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title });
+        if (chosen.FirstOrDefault()?.TryGetLocalPath() is not { } path) return false;
+        if (OperatingSystem.IsMacOS())
+        {
+            if (Emulator.MacAppAt(path) is not { } app)
+            {
+                Log.Text = $"{path} is not an application. Choose one whose name ends in .app.";
+                return false;
+            }
+            path = app;
+        }
         UseEmulator(path);
         return true;
     }

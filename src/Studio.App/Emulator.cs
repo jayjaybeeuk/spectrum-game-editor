@@ -35,6 +35,14 @@ public static class Emulator
     /// <summary>A macOS application is a folder.</summary>
     private static bool IsMacApp(string path) => OperatingSystem.IsMacOS() && Directory.Exists(path);
 
+    /// <summary>The macOS application that a chosen folder is, or is inside: double-clicking one in the folder picker opens it.</summary>
+    public static string? MacAppAt(string folder)
+    {
+        for (var path = System.IO.Path.TrimEndingDirectorySeparator(folder); !string.IsNullOrEmpty(path); path = System.IO.Path.GetDirectoryName(path))
+            if (System.IO.Path.GetExtension(path).Equals(".app", StringComparison.OrdinalIgnoreCase)) return path;
+        return null;
+    }
+
     public static void Launch(string tape)
     {
         var emulator = Path ?? throw new InvalidOperationException("No emulator has been chosen.");

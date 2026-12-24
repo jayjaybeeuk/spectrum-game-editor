@@ -23,18 +23,17 @@ if [ $# -ge 2 ]; then
   [ -f "$2" ] || { echo "$2 does not exist." >&2; exit 1; }
   ASM="$2"
 elif [ "$(uname -s)" = Darwin ]; then
-  if [ "$(uname -m)" = "$ARCH" ]; then
-    tools/get-sjasmplus.sh
-    ASM=.toolchain/sjasmplus-src/sjasmplus
-  else
-    git clone -q --depth 1 --branch v1.24.1 --recurse-submodules --shallow-submodules https://github.com/z00m128/sjasmplus "$WORK/sjasmplus"
-    [ "$(git -C "$WORK/sjasmplus" rev-parse HEAD)" = ccc7c1747cead633fe82ae9a0922254683e5bc90 ] || { echo "sjasmplus v1.24.1 is not the version it was." >&2; exit 1; }
-    make -C "$WORK/sjasmplus" -j 4 CC="cc -arch $ARCH" CXX="c++ -arch $ARCH" >/dev/null
-    ASM="$WORK/sjasmplus/sjasmplus"
-  fi
+  # Built afresh: one made for this Mac alone would need its version of macOS, not the oldest that Info.plist allows.
+  MACOSX_DEPLOYMENT_TARGET=$(plutil -extract LSMinimumSystemVersion raw packaging/Info.plist) \
+    tools/get-sjasmplus.sh "$WORK/sjasmplus" CC="cc -arch $ARCH" CXX="c++ -arch $ARCH"
+  ASM="$WORK/sjasmplus/sjasmplus"
 fi
 
-dotnet publish src/Studio.App -c Release -r "$RID" --self-contained -p:DebugType=none -o "$WORK/app" -v q
+# Homebrew's own .NET runtime needs Homebrew's libraries, so an empty pack folder makes this use Microsoft's, from NuGet.
+# A single file leaves only programs and libraries in Contents/MacOS. A signature on anything else there is easily lost.
+mkdir "$WORK/no-packs"
+dotnet publish src/Studio.App -c Release -r "$RID" --self-contained -p:PublishSingleFile=true -p:DebugType=none \
+  -p:NetCoreTargetingPackRoot="$WORK/no-packs" -p:AllowMissingPrunePackageData=true -o "$WORK/app" -v q
 rm -rf "$OUT"
 mkdir -p "$APP/Contents/MacOS" "$OUT/samples/music" "$OUT/licences" "$OUT/docs/images"
 cp packaging/Info.plist "$APP/Contents/Info.plist"
@@ -68,14 +67,24 @@ else
   echo "WARNING: no macOS sjasmplus binary was given, so this package cannot build games yet. Run this on a Mac or pass a binary." >&2
 fi
 
-if command -v codesign >/dev/null; then
-  codesign --force --deep --sign - "$APP"
+if [ "$(uname -s)" = Darwin ]; then
+  for program in "$APP"/Contents/MacOS/*; do
+    lipo "$program" -verify_arch "$ARCH" || { echo "$program is not for $ARCH." >&2; exit 1; }
+    # The first line is the file's name, and a library's second is its own.
+    if otool -arch "$ARCH" -L "$program" | tail -n +2 | grep -vF "$(otool -arch "$ARCH" -D "$program" | tail -n +2 | grep . || echo "$program")" |
+        grep -vE '^[[:space:]]+(/usr/lib/|/System/|@rpath/)'; then
+      echo "$program needs the libraries above, which other Macs may not have." >&2; exit 1
+    fi
+    [ "$program" = "$APP/Contents/MacOS/SpectrumStudio" ] || codesign --force --sign - "$program"
+  done
+  codesign --force --sign - "$APP" # signs the main program too, so it comes after all that it covers
+  codesign --verify --deep --strict "$APP"
 fi
 
 ZIP="dist/SpectrumStudio-$RID.zip"
 rm -f "$ZIP"
 if command -v ditto >/dev/null; then
-  ditto -c -k --keepParent "$OUT" "$ZIP"
+  ditto -c -k --norsrc --noextattr --keepParent "$OUT" "$ZIP"
 elif command -v zip >/dev/null; then
   (cd dist && zip -qry "$(basename "$ZIP")" SpectrumStudio)
 fi

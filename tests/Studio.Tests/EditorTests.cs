@@ -344,6 +344,16 @@ public class EditorTests
     });
 
     [Fact]
+    public void A_Mac_emulator_is_found_from_its_folder_or_one_inside_it()
+    {
+        var app = Path.Combine(Path.GetTempPath(), "Applications", "My Emulator.app");
+        Assert.Equal(app, Emulator.MacAppAt(app));
+        Assert.Equal(app, Emulator.MacAppAt(app + Path.DirectorySeparatorChar));
+        Assert.Equal(app, Emulator.MacAppAt(Path.Combine(app, "Contents", "MacOS")));
+        Assert.Null(Emulator.MacAppAt(Path.GetDirectoryName(app)!));
+    }
+
+    [Fact]
     public Task Sprite_pixels_and_boxes_are_drawn_with_the_mouse() => OnWindow(window =>
     {
         var view = OpenSprites(window);

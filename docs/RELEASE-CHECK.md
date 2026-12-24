@@ -23,7 +23,7 @@ Then, on a Mac without the .NET SDK or sjasmplus:
 
 | Check | Expect | Result |
 |---|---|---|
-| Unzip it and open `Spectrum Studio.app` | Allow it in Privacy & Security (or `xattr -cr`), then the editor opens | |
+| Unzip it and open `Spectrum Studio.app` | Allow it in Privacy & Security (or `xattr -dr com.apple.quarantine`), then the editor opens | |
 | Open `samples/test-room.json` (`⌘O`) and look at every tab | Four levels, eight sprites, music that plays | |
 | Paint a tile, undo it (`⌘Z`), then Save as | The file opens again | |
 | Build | `game.tap` appears in `samples/build`, with no errors in the log | |
