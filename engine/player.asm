@@ -187,7 +187,7 @@ move_sideways:
     ld (ix + E_FACING), 0
     ld l, (ix + E_X)
     ld h, (ix + E_X + 1)
-    ld bc, MAX_PLAYER_X
+    ld bc, (LV_MAX_PLAYER_X)
     or a
     sbc hl, bc
     add hl, bc
@@ -424,11 +424,15 @@ update_player:
     ld (game_state), a
     ld (ix + E_KIND), 1
     ld hl, complete_text
+    call is_last_level
+    jr nz, .more_levels
+    ld hl, won_text
+.more_levels:
     call show_message
     ld a, SFX_COMPLETE
     call play_sound
     xor a
-    call start_music
+    call start_tune
     jp move_camera
 .no_exit:
     ld a, d
@@ -606,19 +610,24 @@ update_player:
     ld a, SFX_GAME_OVER
     call play_sound
     xor a
-    call start_music
+    call start_tune
     ld hl, over_text
     jp show_message
 .wait_for_space:
     bit KEY_SLASH, d
-    ld a, 2
-    jr nz, .restart
+    jr nz, .leave
     ld a, (game_state)
     cp COMPLETE
     ret nz
     ld hl, player_idle
     call play_animation
     jp animate
+.leave:
+    call is_last_level
+    ld a, TO_TITLE
+    jr z, .restart
+    ld a, (game_state)          ; COMPLETE or GAME_OVER
+    ASSERT NEXT_LEVEL == COMPLETE && TO_TITLE == GAME_OVER
 .restart:
     ld (restart_due), a
     ret
@@ -752,7 +761,7 @@ move_camera:
     jr nc, .not_left
     ld hl, 0
 .not_left:
-    ld de, MAX_CAMERA_X
+    ld de, (LV_MAX_CAMERA_X)
     or a
     sbc hl, de
     add hl, de

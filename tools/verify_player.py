@@ -1,9 +1,12 @@
 """Runs the engine's game logic beside tools/player_model.py and stops at the first difference.
 
+The tape GAME.tap beside the symbols supplies later levels to a 48K.
 usage: verify_player.py PROJECT.json GAME.sym GAME.sna random SEED STEPS [KEYS.txt]
        verify_player.py PROJECT.json GAME.sym GAME.sna solve [KEYS.txt]   find a way to the exit and play it
        verify_player.py PROJECT.json GAME.sym GAME.sna fight [KEYS.txt]   the same, fighting on the way
-       verify_player.py PROJECT.json GAME.sym GAME.sna lose [KEYS.txt]    walk right until the game is over"""
+       verify_player.py PROJECT.json GAME.sym GAME.sna lose [KEYS.txt]    walk right until the game is over
+       verify_player.py PROJECT.json GAME.sym GAME.sna again [KEYS.txt]   lose on the second level, then start a new game"""
+import os
 import random
 import sys
 
@@ -11,35 +14,26 @@ from skoolkit.simulator import Simulator
 from skoolkit.simutils import PC, SP, T, from_snapshot
 from skoolkit.snapshot import Snapshot
 
-from zx import read_symbols, to_main_loop
+from zx import NEXT_LEVEL, Machine, Tape, read_symbols, to_main_loop, word
 from player_model import AIR, COMPLETE, DOWN, GAME_OVER, L, PLAYING, R, SLASH, SLASHING, UP, Level
 
-PORTS = {0xDFFE: ((R, 1), (L, 2)), 0x7FFE: ((SLASH, 1),), 0xFBFE: ((UP, 1),), 0xFDFE: ((DOWN, 1),)}
 SLOT = 10
 
 
 class Engine:
-    keys = 0
-
     def __init__(self, symbols, snapshot):
         self.sym = read_symbols(symbols)
         self.sim = from_snapshot(Simulator, Snapshot.get(snapshot))
-        self.sim.set_tracer(self)
+        self.machine, self.tape = Machine(self.sim), Tape(os.path.join(os.path.dirname(symbols), "game.tap"), self.sym)
         self.r, self.mem = self.sim.registers, self.sim.memory
         to_main_loop(self.sim, self.sym)
         self.mem[self.sym["sound_due"]] = 0
         self.slowest = 0
         self.checked, self.pairs = None, {}
 
-    def read_port(self, registers, port):
-        return 0xBF & ~sum(bit for key, bit in PORTS.get(port, ()) if self.keys & key)
-
-    def write_port(self, registers, port, value, offset=0):
-        pass
-
     def step(self, keys):
         """Call update_sprites as the main loop would."""
-        self.keys = keys
+        self.machine.keys = "".join(k for bit, k in enumerate("POSQA") if keys >> bit & 1)
         r, start = self.r, self.r[T]
         r[SP] -= 2
         self.mem[r[SP]], self.mem[r[SP] + 1] = self.sym["main_loop"] & 255, self.sym["main_loop"] >> 8
@@ -49,17 +43,23 @@ class Engine:
             if r[T] - start > 1_000_000:
                 sys.exit("FAIL the engine is stuck")
         self.slowest = max(self.slowest, r[T] - start)
+        if self.byte("restart_due") >= NEXT_LEVEL:
+            r[PC] = self.sym["leave_level"]
+            r[0] = self.byte("restart_due")
+            to_main_loop(self.sim, self.sym, tape=self.tape)
+            self.sym = self.sym.of_level(self.byte("level_here"))
+            self.checked, self.pairs = None, {}
 
     def byte(self, name, offset=0):
         return self.mem[self.sym[name] + offset]
 
     def word(self, name, offset=0):
-        return self.byte(name, offset) + 256 * self.byte(name, offset + 1)
+        return word(self.mem, self.sym[name] + offset)
 
     def state(self):
         b, mode = self.byte, self.byte("player_mode")
         doing = b("game_state")
-        out = {"sound": b("sound_due"), "x": self.word("player"), "y": b("player", 2), "facing": b("player", 3), "doing": doing, "camera": self.word("camera_x"),
+        out = {"level": b("level_here"), "sound": b("sound_due"), "x": self.word("player"), "y": b("player", 2), "facing": b("player", 3), "doing": doing, "camera": self.word("camera_x"),
                "health": b("health"), "armour": b("armour"), "power": b("weapon_power"), "safe": b("player_safe"), "lives": b("lives"),
                "score": sum(int(f"{b('score', i):02x}") * 100 ** i for i in range(3)) * 10}
         if doing == PLAYING:
@@ -75,7 +75,7 @@ class Engine:
     def map_fault(self, level, gone):
         """Each map cell is a pair: its own tile and the one to its right. Every pair must always mean the same tiles."""
         first = self.sym["MAP"]
-        now = self.mem[first:first + 14 * 256]
+        now = [self.mem[i] for i in range(first, first + 14 * 256)]
         if (now, gone) == self.checked:
             return None
         tile = lambda c, r: level.empty if (c, r) in gone else level.tiles[r][c]
@@ -91,7 +91,7 @@ class Engine:
 
 
 def expected(level, s):
-    out = {n: getattr(s, n) for n in ("sound", "x", "y", "facing", "doing", "camera", "health", "armour", "power", "safe", "lives", "score")}
+    out = {"level": s.level.number} | {n: getattr(s, n) for n in ("sound", "x", "y", "facing", "doing", "camera", "health", "armour", "power", "safe", "lives", "score")}
     if s.doing == PLAYING:
         out |= {"mode": s.mode, "arc": s.arc if s.mode == AIR else 0, "frame": level.player.animation(s.anim)[s.at][0]}
     out["foes"] = [f and (f.spawn, f.x, f.y, f.facing, level.spawns[f.spawn][0].animation("walk")[f.at][0], f.blink, f.health) for f in s.foes]
@@ -108,7 +108,8 @@ def random_keys(seed, count):
 
 def main():
     project, symbols, snapshot, what = sys.argv[1:5]
-    level, engine = Level(project), Engine(symbols, snapshot)
+    engine = Engine(symbols, snapshot)
+    level = Level.read(project)[engine.byte("level_here")]
     wanted = None
     if what == "random":
         keys = random_keys(int(sys.argv[5]), int(sys.argv[6]))
@@ -118,8 +119,29 @@ def main():
             s = level.step(s, R)
             keys.append(R)
         keys += [0] * 20
+    elif what == "again":
+        keys, s = level.fight_through()
+        keys += [0] * 12 + [SLASH]
+        for held in keys[-13:]:
+            s = level.step(s, held)
+        def lose_life(start, seed):
+            t, tried = start, []
+            for held in random_keys(seed, 700):
+                t = t.level.step(t, held)
+                tried.append(held)
+                if t.lives < start.lives or t.doing == GAME_OVER:
+                    break
+            return t.lives == start.lives and t.doing != GAME_OVER, len(tried), seed, tried, t
+        for _ in range(12):
+            if s.doing != GAME_OVER:            # the quickest of several clumsy players
+                *_, more, s = min((lose_life(s, seed) for seed in range(12)), key=lambda found: found[:3])
+                keys += more
+        if s.level is level or s.doing != GAME_OVER:
+            sys.exit("FAIL the game was not lost on the second level")
+        keys += [0] * 12 + [SLASH] + [0] * 4 + [R] * 60
+        wanted = PLAYING
     else:
-        keys = level.solve() if what == "solve" else level.fight_through()[0]
+        keys = level.whole_game(what == "fight")
         wanted = COMPLETE
         if not keys:
             sys.exit("FAIL the exit cannot be reached")
@@ -127,9 +149,10 @@ def main():
     save = sys.argv[7:] if what == "random" else sys.argv[5:]
     if save:
         open(save[0], "w").write(" ".join(map(str, keys)))
-    s, seen, counts, furthest = level.start, set(), dict(hurt=0, lives=0, kills=0, taken=0, crumbled=0, games=0), 0
+    s, seen, counts, furthest = level.start, set(), dict(hurt=0, lives=0, kills=0, taken=0, crumbled=0, games=0, levels=0), 0
     for n, k in enumerate(keys):
         before, s = s, level.step(s, k)
+        level = s.level
         engine.step(k)
         got, want = engine.state(), expected(level, s)
         if got != want:
@@ -140,6 +163,9 @@ def main():
             sys.exit(f"FAIL step {n}, keys {k}: {fault}")
         seen.add(s.mode)
         furthest = max(furthest, s.x)
+        if before.doing > 1 and s.doing == PLAYING:
+            counts["levels" if before.doing == COMPLETE and before.level.next else "games"] += 1
+            continue
         counts["hurt"] += s.hurt
         counts["lives"] += s.lives < before.lives
         counts["kills"] += s.status.count("beaten") > before.status.count("beaten")
@@ -147,12 +173,11 @@ def main():
         crumbled = sum(level.cells[r][c] >> 6 & 1 for c, r in s.gone - before.gone)
         counts["crumbled"] += crumbled
         counts["taken"] += gained - crumbled
-        counts["games"] += before.doing > 1 and s.doing == PLAYING
     print(f"PASS {len(keys)} steps, modes {sorted(seen)}, furthest x {furthest}, "
           + ", ".join(f"{name} {count}" for name, count in counts.items())
-          + f", score {s.score}{', level completed' if s.doing == COMPLETE else ''}{', game over' if s.doing == GAME_OVER else ''}"
-          f"; slowest step {engine.slowest} T")
-    if wanted is not None and s.doing != wanted:
+          + f", score {s.score}{', won' if s.doing == COMPLETE and not s.level.next else ''}{', game over' if s.doing == GAME_OVER else ''}"
+          f"; slowest step {engine.slowest} T" + (f"; the tape said {engine.tape.prompts}" if engine.tape.prompts else ""))
+    if wanted is not None and s.doing != wanted or what == "again" and s.level.number:
         sys.exit("FAIL it did not end as it should")
 
 

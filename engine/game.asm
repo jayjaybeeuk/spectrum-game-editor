@@ -2,10 +2,6 @@
 ; Code that seldom runs, or only for a moment: the lower screen, messages, lives,
 ; restarts and changes to the map. It sits in the memory the screen chip slows down.
 
-    MACRO TEXT_AT row, column
-        ld de, SCREEN + ((row) & 0x18) * 256 + ((row) & 7) * 32 + (column)
-    ENDM
-
 SCORE_ROW   EQU 17
 STATUS_ROW  EQU 19
 TITLE_ROW   EQU 21
@@ -85,9 +81,10 @@ draw_static:
             djnz .icon
         ENDIF
     ENDIF
-    ld hl, title
+    ld hl, LV_NAME
     TEXT_AT TITLE_ROW, TEXT_LEFT
     ld b, MESSAGE_LENGTH
+    ASSERT MESSAGE_LENGTH == NAME_LENGTH
     ; fall through
 
 ; Print B characters from HL at screen address DE. Leaves both just past the end.
@@ -121,22 +118,22 @@ MESSAGE_LENGTH EQU 28
 title:
     TITLE_TEXT
 TITLE_LENGTH EQU $ - title
-    DS title + MESSAGE_LENGTH - $, ' '
 
     IF HAS_PLAYER
 complete_text: DB "LEVEL COMPLETE - PRESS SPACE"
+won_text:      DB " YOU HAVE WON - PRESS SPACE "
 over_text:     DB "  GAME OVER - PRESS SPACE   "
 score_text:    DB "SCORE 0000000     LIVES  "
 health_text:   DB "HEALTH"
 armour_text:   DB "ARMOUR"
-    ASSERT over_text - complete_text == MESSAGE_LENGTH && score_text - over_text == MESSAGE_LENGTH
+    ASSERT won_text - complete_text == MESSAGE_LENGTH && over_text - won_text == MESSAGE_LENGTH && score_text - over_text == MESSAGE_LENGTH
 
 ; ---------------------------------------------------------------------------
 ; Messages appear a few characters at a time, because printing is slow.
 CHARS_PER_STEP EQU 4
     ASSERT MESSAGE_LENGTH % CHARS_PER_STEP == 0
 
-; HL = MESSAGE_LENGTH characters to put in place of the title.
+; HL = MESSAGE_LENGTH characters to put in place of the level's name.
 show_message:
     ld (message_text), hl
     TEXT_AT TITLE_ROW, TEXT_LEFT
@@ -345,27 +342,46 @@ lose_life:
     jr status_changed
 
 ; ---------------------------------------------------------------------------
+; What restart_due asks for, besides 1 = this level again
+NEXT_LEVEL  EQU 2
+TO_TITLE    EQU 3
+
+; Returns Z if there are no more levels.
+is_last_level:
+    ld a, (level_here)
+    cp LEVEL_COUNT - 1
+    ret
+
 new_game:
-level_tune:
-    ld a, LEVEL_MUSIC
-    call start_music
     ld hl, 0
     ld (score), hl
     xor a
     ld (score + 2), a
     ld a, START_LIVES
     ld (lives), a
+    jr enter_level
+
+; What the player has found goes along to the next level.
+next_level:
+    ld hl, (armour)             ; and weapon_power
+    push hl
+    call enter_level
+    pop hl
+    ld (armour), hl
+    ret
+
+enter_level:
+    ld a, (LV_TUNE)
+    call start_tune
     ld a, SCORE_DUE | LIVES_DUE | BARS_DUE
     ld (status_due), a
+    xor a
+    ld (message_left), a
     IF PICKUP_CELLS
         ld hl, pickup_log_end
         ld de, pickup_log
         call restore_cells
     ENDIF
-    ld a, (game_state)
-    or a
-    ld hl, title
-    call nz, show_message
     ; fall through
 
 ; Put everything but the score, lives and pickups back where the level starts.
@@ -384,9 +400,10 @@ start_level:
     ld a, 0xFF
     ld (drawn_column), a
     ld ix, player
-    ld hl, START_X
+    ld hl, (LV_START_X)
     ld (player + E_X), hl
-    ld (ix + E_Y), START_Y
+    ld a, (LV_START_Y)
+    ld (ix + E_Y), a
     ld (ix + E_FACING), 0
     ld (ix + E_KIND), 1
     ld hl, player_idle
@@ -423,13 +440,20 @@ start_level:
         djnz .unmark
         ld a, 255               ; begin with the first
         ld (next_spawn), a
-        ld b, SPAWN_COUNT
+        ld a, (LV_SPAWNS)
+        ld b, a
+        or a
+        jr nz, .wake
+        ld a, 2                 ; none in this level: the first never wakes
+        ld (spawn_awake), a
+        jr .no_enemies
 .wake:
         push bc
         ld a, 1                 ; even if they are in view
         call wake_next_enemy
         pop bc
         djnz .wake
+.no_enemies:
     ENDIF
     jp build_display_list
 
@@ -460,6 +484,10 @@ hit_enemy:
     ENDIF
 
 ; ---------------------------------------------------------------------------
+; Once the game is running, BASIC's memory holds the lists of tiles taken off the map.
+LOGS        EQU 0x5B00
+    ASSERT LOGS + (CRUMBLE_CELLS + PICKUP_CELLS) * 4 <= SOUND_DATA
+
 ; Taking tiles off the map. The map holds pairs of tiles, so the cell and the one
 ; to its left both change. The studio lists what each pair becomes.
     IF CRUMBLE_CELLS + PICKUP_CELLS
@@ -521,8 +549,9 @@ remove_cell:
     ld (de), a
     inc de
     push hl
-    ld hl, left_changes
-    ld bc, LEFT_CHANGES * 256
+    ld hl, (LV_LEFT_LIST)
+    ld bc, (LV_LEFT_CHANGES - 1) ; into B
+    ld c, 0
     call find_change
     pop hl
     ld (hl), a
@@ -534,8 +563,8 @@ remove_cell:
     ld a, (hl)
     ld (de), a
     push hl
-    ld hl, right_changes
-    ld b, RIGHT_CHANGES
+    ld hl, (LV_RIGHT_LIST)
+    ld bc, (LV_RIGHT_CHANGES - 1)
     call find_change
     pop hl
     ld (hl), a
@@ -660,7 +689,7 @@ crumble_now:
 
 crumbling:          DS CRUMBLING_AT_ONCE * 3    ; steps left (0 = unused), map cell
 crumble_log_end:    DW crumble_log
-crumble_log:        DS CRUMBLE_CELLS * 4
+crumble_log         EQU LOGS
     ENDIF
 
     IF PICKUP_CELLS
@@ -710,16 +739,12 @@ take_pickup:
     ret
 
 pickup_log_end:     DW pickup_log
-pickup_log:         DS PICKUP_CELLS * 4
-    ENDIF
-
-    IF CRUMBLE_CELLS + PICKUP_CELLS
-        PAIR_CHANGES
+pickup_log          EQU LOGS + CRUMBLE_CELLS * 4
     ENDIF
 
 game_state:     DB 0
 state_timer:    DB 0
-restart_due:    DB 0            ; 1 = the level, 2 = the whole game
+restart_due:    DB 0            ; 1 = the level, or NEXT_LEVEL or TO_TITLE
 status_due:     DB 0
 score:          DB 0, 0, 0      ; in tens, two digits a byte, lowest first
 lives:          DB 0
@@ -754,44 +779,8 @@ find_machine:
     ld (has_ay), a
     ret
 
-    IF TITLE_BYTES + LEVEL_BYTES
-load_music:
-    IF TITLE_BYTES
-        ld a, TITLE_MUSIC
-        ld de, TITLE_BYTES
-        call .load
-        jr nc, .none
-    ENDIF
-    IF LEVEL_BYTES
-        ld a, LEVEL_MUSIC
-        ld de, LEVEL_BYTES
-        call .load
-        jr nc, .none
-    ENDIF
-    ret
-.none:                          ; carry on without any
-    xor a
-    ld (level_tune + 1), a
-    IF HAS_PLAYER
-        ld (title_tune + 1), a
-    ENDIF
-    ret
-.load:
-    call page_in
-    ld ix, 0xC000
-    ld a, 0xFF
-    scf
-    call 0x0556                 ; the ROM's tape loader. Returns carry if it worked
-    push af
-    ld a, ROM_BANK
-    call page_in
-    pop af
-    ret
-    ENDIF
-
-    IF HAS_PLAYER
 ; ---------------------------------------------------------------------------
-show_title:
+clear_screen:
     xor a
     out (254), a
     ld hl, SCREEN
@@ -802,16 +791,26 @@ show_title:
     ld (hl), HUD_ATTR
     ld bc, 767
     ldir
-    ld hl, ATTRS + 6 * 32       ; the name in yellow
+    ret
+
+; The game's name on an empty screen
+show_name:
+    call clear_screen
+    ld hl, ATTRS + 6 * 32       ; in yellow
     ld b, 32
-.name_colour:
+.colour:
     ld (hl), 0x46
     inc l
-    djnz .name_colour
+    djnz .colour
     ld hl, title
     TEXT_AT 6, (32 - TITLE_LENGTH) / 2
     ld b, TITLE_LENGTH
-    call print
+    jp print
+
+    IF HAS_PLAYER
+; ---------------------------------------------------------------------------
+show_title:
+    call show_name
     ld hl, start_text
     TEXT_AT 12, 6
     ld b, 20
@@ -838,9 +837,8 @@ show_title:
         ret
     ENDIF
 .ay:
-title_tune:
-    ld a, TITLE_MUSIC
-    call start_music
+    ld a, TITLE_TUNE
+    call start_tune
     ei
 .wait:
     call update_sound
@@ -850,12 +848,7 @@ title_tune:
     in a, (254)
     rra
     jr c, .wait
-    xor a
-    call start_music
-    call update_sound           ; let the chip fall silent
-    halt
-    halt
-    ret
+    jp go_quiet
 
 start_text: DB "PRESS SPACE TO START"
 keys_text:  DB "O P WALK     Q JUMP     "

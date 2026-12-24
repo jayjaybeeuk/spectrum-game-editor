@@ -185,11 +185,8 @@ update_sprites:
     call update_player
     call update_combat
     ld a, (restart_due)
-    or a
-    jr z, build_display_list
     dec a
-    jp z, start_level
-    jp new_game
+    jp z, start_level           ; the main loop sees to the other kinds
 
 ; ---------------------------------------------------------------------------
 build_display_list:
@@ -769,7 +766,7 @@ near_window:
     pop hl
     ret
 
-; HL = enemy number. Returns its place in enemy_spawns. Keeps BC.
+; HL = enemy number. Returns its place in the level's list. Keeps BC.
 spawn_address:
     ld h, 0
     add hl, hl
@@ -779,7 +776,7 @@ spawn_address:
     add hl, hl
     add hl, hl
     add hl, de                  ; 18 bytes each
-    ld de, enemy_spawns
+    ld de, (LV_SPAWN_LIST)
     add hl, de
     ret
 
@@ -788,7 +785,8 @@ wake_next_enemy:
     ld (.even_in_view + 1), a
     ld a, (next_spawn)
     inc a
-    cp SPAWN_COUNT
+    ld hl, LV_SPAWNS
+    cp (hl)
     jr c, .in_range
     xor a
 .in_range:

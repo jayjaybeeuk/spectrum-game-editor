@@ -4,7 +4,8 @@ Positions are the top left of a sprite. The player's body is x+6 to x+17 and the
 Everything here is worked out from the project file, never from compiled data.
 """
 import heapq
-import json
+
+from zx import read_levels
 
 R, L, SLASH, UP, DOWN = 1, 2, 4, 8, 16
 SOLID, PLATFORM, LADDER, HAZARD, ROPE, EXIT, CRUMBLE = 1, 2, 4, 8, 16, 32, 64
@@ -75,7 +76,7 @@ class Foe:
 
 class State:
     __slots__ = ("x", "y", "facing", "mode", "arc", "keys", "anim", "at", "left", "weapon", "camera", "steps", "foes", "status",
-                 "next", "gone", "crumbling", "doing", "timer", "health", "armour", "power", "safe", "lives", "score", "rope", "hurt", "sound")
+                 "next", "gone", "crumbling", "doing", "timer", "health", "armour", "power", "safe", "lives", "score", "rope", "hurt", "sound", "level")
 
     def copy(self):
         s = State.__new__(State)
@@ -86,8 +87,11 @@ class State:
 
 
 class Level:
-    def __init__(self, path):
-        data = json.load(open(path))
+    """One level's rules. Levels know which comes next, and a state knows which level it is in,
+    so any of them can step any state."""
+
+    def __init__(self, data, number=0):
+        self.number, self.first, self.next = number, self, None
         self.flags = [sum(NAMES[n.strip()] for n in t["flags"].split(",")) for t in data["tiles"]]
         self.pickups = [t.get("pickup") for t in data["tiles"]]
         self.tiles = [[int(r[i:i + 2], 16) for i in range(0, len(r), 2)] for r in data["map"]]
@@ -111,7 +115,20 @@ class Level:
             y = max(above, min(e["row"] * 8 + 8 - k.height, 112 - k.height - below))
             low = max(12 - k.width // 2 if k.does == "Swing" else 0, x - 8 * e["left"])
             self.spawns.append((k, x, y, low, min(self.max_x, x + 8 * e["right"])))
-        self.start = self.new_game()
+
+    @staticmethod
+    def read(path):
+        """Every level of a project."""
+        levels = [Level(data, n) for n, data in enumerate(read_levels(path))]
+        for a, b in zip(levels, levels[1:]):
+            a.next = b
+        for level in levels:
+            level.first = levels[0]
+        return levels
+
+    @property
+    def start(self):
+        return self.new_game()
 
     def look(self, left, right):
         """What makes a pair of tiles different from another: two copies of a tile are the same."""
@@ -120,8 +137,14 @@ class Level:
 
     def new_game(self):
         s = State()
-        s.steps, s.lives, s.score, s.gone, s.sound = 0, 3, 0, frozenset(), 0
+        s.steps, s.lives, s.score, s.gone, s.sound, s.level = 0, 3, 0, frozenset(), 0, self
         self.begin(s)
+        return s
+
+    def follow(self, before):
+        """Arrive from the level before, with what was found there."""
+        s = self.new_game()
+        s.lives, s.score, s.armour, s.power = before.lives, before.score, before.armour, before.power
         return s
 
     def begin(self, s):
@@ -285,6 +308,8 @@ class Level:
 
     def step(self, s, keys):
         """The state one step later. s is not changed."""
+        if s.level is not self:
+            return s.level.step(s, keys)
         s = s.copy()
         s.steps += 1
         s.hurt, s.sound = False, 0
@@ -315,7 +340,7 @@ class Level:
                     s.doing = GAME_OVER
                     self.hear(s, "GameOver")
         elif new & SLASH:
-            steps, s = s.steps, self.new_game()
+            steps, s = s.steps, self.next.follow(s) if s.doing == COMPLETE and self.next else self.first.new_game()
             s.steps = steps
         elif s.doing == COMPLETE:
             self.pose(s, "idle")
@@ -528,9 +553,30 @@ class Level:
                       if f and self.spawns[f.spawn][0].does == "Swing" and abs(f.x - s.x) < 100)
         return s.x, s.y, s.mode, s.arc if s.mode == AIR else 0, s.keys & UP, s.doing, len(s.gone), ropes
 
-    def fight_through(self):
-        """Keys for a whole game: follow the route, but stop to fight whatever comes within reach."""
-        s, keys, route = self.start, [], self.solve()
+    def whole_game(self, fight=False):
+        """Keys to win every level from this one on, ending on the last one's message."""
+        s, keys = self.start, []
+        while True:
+            level = s.level
+            if fight:
+                more, s = level.fight_through(s)
+            else:
+                more = level.solve(s)
+                for held in more or []:
+                    s = level.step(s, held)
+            keys += more or []
+            if s.doing != COMPLETE:
+                return None
+            if not level.next:
+                return keys
+            for held in [0] * 12 + [SLASH]:
+                s = level.step(s, held)
+                keys.append(held)
+
+    def fight_through(self, start=None):
+        """Keys for a level: follow the route, but stop to fight whatever comes within reach."""
+        s = start or self.start
+        keys, route = [], self.solve(s)
         while route and s.doing == PLAYING:
             if self.worth_a_swing(s):
                 for held in [0, SLASH] + [0] * 12:

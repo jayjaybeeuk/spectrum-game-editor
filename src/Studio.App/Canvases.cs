@@ -270,7 +270,7 @@ public sealed class MapCanvas : SessionCanvas
     {
         if (Session is { } session)
         {
-            var (tiles, map) = (session.Project.Tiles, session.Project.Map);
+            var (tiles, map) = (session.Project.Tiles, session.Level.Map);
             _image?.Dispose();
             _image = Draw(map.Columns * 8, TileMap.Rows * 8, (x, y) => TilePixel(tiles[map[x / 8, y / 8]], x % 8, y % 8));
         }
@@ -278,33 +278,33 @@ public sealed class MapCanvas : SessionCanvas
     }
 
     protected override Size MeasureOverride(Size available) =>
-        new((Session?.Project.Map.Columns ?? 0) * CellSize, TileMap.Rows * CellSize);
+        new((Session?.Level.Map.Columns ?? 0) * CellSize, TileMap.Rows * CellSize);
 
     public override void Render(DrawingContext context)
     {
         if (Session is null || _image is null) return;
-        var project = Session.Project;
-        var (width, height) = (project.Map.Columns * CellSize, TileMap.Rows * CellSize);
+        var (project, level) = (Session.Project, Session.Level);
+        var (width, height) = (level.Map.Columns * CellSize, TileMap.Rows * CellSize);
         context.DrawImage(_image, new Rect(0, 0, width, height));
         if (ShowBehaviour)
-            for (var c = 0; c < project.Map.Columns; c++)
+            for (var c = 0; c < level.Map.Columns; c++)
                 for (var r = 0; r < TileMap.Rows; r++)
-                    if (project.Tiles[project.Map[c, r]] is var tile && (tile.Flags != TileFlags.None || tile.Pickup != Pickup.None))
+                    if (project.Tiles[level.Map[c, r]] is var tile && (tile.Flags != TileFlags.None || tile.Pickup != Pickup.None))
                         context.FillRectangle(new SolidColorBrush(tile.Pickup != Pickup.None ? PickupColour : BehaviourColour(tile.Flags), 0.55), new Rect(c * CellSize, r * CellSize, CellSize, CellSize));
         if (ShowGrid) Grid(context, width, height, Session.Tool == MapTool.Blocks ? CellSize * Block.Size : CellSize, 0.10);
 
         var screen = new Pen(new SolidColorBrush(Colors.White, 0.45), 1, DashStyle.Dash);
-        for (var c = EngineFormat.WindowColumns; c < project.Map.Columns; c += EngineFormat.WindowColumns)
+        for (var c = EngineFormat.WindowColumns; c < level.Map.Columns; c += EngineFormat.WindowColumns)
             context.DrawLine(screen, new Point(c * CellSize, 0), new Point(c * CellSize, height));
 
         var fill = new SolidColorBrush(Colors.Magenta, 0.35);
         var outline = new Pen(Brushes.Magenta, 2);
-        foreach (var clash in Session.Level.Clashes)
+        foreach (var clash in Session.Compiled.Clashes)
             context.DrawRectangle(fill, outline, new Rect(clash.Column * CellSize, clash.Row * CellSize, 2 * CellSize, CellSize));
 
-        for (var i = 0; i < project.Enemies.Count; i++)
+        for (var i = 0; i < level.Enemies.Count; i++)
         {
-            var enemy = project.Enemies[i];
+            var enemy = level.Enemies[i];
             var selected = Session.Tool == MapTool.Enemies && i == Session.SelectedEnemy;
             var pen = new Pen(Brushes.Orange, selected ? 3 : 1);
             var y = (enemy.At.Row + 1) * CellSize - 1;
@@ -314,7 +314,7 @@ public sealed class MapCanvas : SessionCanvas
             DrawSprite(context, project.Sprites[enemy.Sprite], enemy.At, selected ? Brushes.Orange : null);
         }
         if (project.Sprites.FirstOrDefault(s => s.Role == SpriteRole.Player) is { } player)
-            DrawSprite(context, player, project.Start, Session.Tool == MapTool.Start ? Brushes.LimeGreen : null);
+            DrawSprite(context, player, level.Start, Session.Tool == MapTool.Start ? Brushes.LimeGreen : null);
     }
 
     private static void DrawSprite(DrawingContext context, Sprite sprite, Cell at, IBrush? highlight)
@@ -346,7 +346,7 @@ public sealed class MapCanvas : SessionCanvas
 
     private void RightClick(Cell cell)
     {
-        if (Session!.Tool != MapTool.Enemies) Session.Select(Session.Project.Map[cell.Column, cell.Row]);
+        if (Session!.Tool != MapTool.Enemies) Session.Select(Session.Level.Map[cell.Column, cell.Row]);
         else if (Session.EnemyAt(cell.Column, cell.Row) is { } enemy)
         {
             Session.SelectEnemy(enemy);
@@ -368,7 +368,7 @@ public sealed class MapCanvas : SessionCanvas
     private Cell? CellAt(Point at)
     {
         var (column, row) = ((int)Math.Floor(at.X / CellSize), (int)Math.Floor(at.Y / CellSize));
-        return Session is not null && column >= 0 && column < Session.Project.Map.Columns && row is >= 0 and < TileMap.Rows
+        return Session is not null && column >= 0 && column < Session.Level.Map.Columns && row is >= 0 and < TileMap.Rows
             ? new Cell(column, row) : null;
     }
 
@@ -380,8 +380,8 @@ public sealed class MapCanvas : SessionCanvas
             case MapTool.Blocks: Session.Stamp(cell.Column, cell.Row); break;
             case MapTool.Enemies: Session.ChangeEnemy(enemy => enemy with { At = cell }); break;
             case MapTool.Start: Session.MoveStart(cell); break;
-            case MapTool.Tiles when Session.Project.Map[cell.Column, cell.Row] != Session.SelectedTile:
-                Session.Project.Map[cell.Column, cell.Row] = (byte)Session.SelectedTile;
+            case MapTool.Tiles when Session.Level.Map[cell.Column, cell.Row] != Session.SelectedTile:
+                Session.Level.Map[cell.Column, cell.Row] = (byte)Session.SelectedTile;
                 Session.Touch();
                 break;
         }

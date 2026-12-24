@@ -227,10 +227,29 @@ reg = 0
     ld (music_at), hl
     ret
 
-; A = bank with the tune, or 0 for silence. Tunes start at the bottom of their bank.
-start_music:
+; A = tune, or 0 for silence.
+start_tune:
+    ld hl, 0
+    IF TUNE_COUNT
+        or a
+        jr z, .found
+        ld l, a
+        add hl, hl
+        ld d, h
+        ld e, l
+        add hl, hl
+        add hl, de              ; six bytes each
+        ld de, tune_table - TUNE_ENTRY + T_BANK
+        add hl, de
+        ld a, (hl)              ; 0 if it did not load
+        inc hl
+        ld e, (hl)
+        inc hl
+        ld d, (hl)
+        ex de, hl
+.found:
+    ENDIF
     ld (music_bank), a
-    ld hl, 0xC000
     ld (music_at), hl
     xor a
     ld (repeat_left), a
@@ -240,9 +259,23 @@ start_music:
     ldir
     ret
 
+; Stop the music and any effect, and wait until that has been heard.
+go_quiet:
+    di
+    xor a
+    ld (sound_due), a
+    ld (effect_playing), a
+    call start_tune
+    call update_sound           ; let the chip fall silent
+    ei
+    halt
+    halt
+    di
+    ret
+
 silence:        DB 0, 0, 0, 0, 0, 0, 0, 0x3F, 0, 0, 0, 0, 0, 0xFF
 registers:      DB 0, 0, 0, 0, 0, 0, 0, 0x3F, 0, 0, 0, 0, 0, 0xFF
-music_at:       DW 0xC000
+music_at:       DW 0
 music_bank:     DB 0
 repeat_left:    DB 0
 repeat_return:  DW 0

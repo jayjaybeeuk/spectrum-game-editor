@@ -3,7 +3,7 @@
 A tile and level editor that builds side-scrolling games for the ZX Spectrum 48K and 128K.
 So far: tile, map, sprite, animation and sound editors, and an engine that scrolls 2 pixels at 25 fps
 with a player, a weapon and three enemies on screen. The player walks, jumps, crouches, climbs and
-fights through a level made in the studio, with hazards, pickups, health, lives and a score.
+fights through up to 16 levels made in the studio, with hazards, pickups, health, lives and a score.
 A 128K has music and effects on its sound chip. A 48K has beeper effects and a title tune.
 
 | Folder | Contents |
@@ -36,11 +36,35 @@ Hold Q while falling to grab a ladder or rope. On a swinging rope, press Q again
 
 `tools/verify.sh` also needs SkoolKit: `python3 -m venv .toolchain/py && .toolchain/py/bin/pip install skoolkit pillow`
 
+## Building a game
+
+**Build** makes these in a `build` folder beside the project:
+
+| File | For |
+|---|---|
+| `game.tap`, `game.tzx` | The whole game, for either machine |
+| `game128.sna` | The whole game on a 128K, ready to start |
+| `game.sna` | A 48K with the first level loaded. Insert `game.tap` for the rest |
+
+**Test this level** (F6) builds a game that starts at the level you are editing, in `build/test`.
+From the command line: `studio build PROJECT.json [FOLDER] [FIRST LEVEL]`.
+
+- **A 128K** reads the whole tape at the start and keeps the levels and music in its spare memory: 81,920 bytes, packed,
+  of which 32,768 can hold music. After that it never needs the tape.
+- **A 48K** loads one level at a time, and says when to play the tape. Starting again after a later level means rewinding,
+  and the game says that too. `game.tzx` stops the tape after each level on a 48K. With `game.tap`, stop it yourself,
+  or let the emulator do it.
+- A level that loads badly is never played. The game asks for the tape to be rewound a little.
+- Games use ZX0, whose author asks you to say so in your game's documentation. See [THIRD-PARTY.md](THIRD-PARTY.md).
+
 ## Level rules
 
 - 256 unique left/right tile pairs per level. The editor shows the count.
 - Neighbouring cells with different inks need a blank cell between them, and the same paper.
 - Maps are 14 tiles high and 26 to 256 wide.
+- All levels share the tiles, blocks and sprites. Each has its own map, player start, enemies, name and music.
+- Finishing a level keeps the score, lives, armour and weapon, and refills health. Losing the last life ends the game,
+  and the next one starts at level 1.
 
 ## Making a level
 
@@ -48,7 +72,7 @@ Hold Q while falling to grab a ladder or rope. On a swinging rope, press Q again
   and Crumble (a platform that vanishes half a second after it is stepped on, until the player loses a life).
 - **Blocks** are 16x16 stamps of four tiles. The map stores tiles, so changing a block later does not change the map.
 - **Pickups** are tiles too: Treasure (500 points), Potion (4 health), Armour (absorbs 4 hits), Weapon (double damage) and Life.
-  They stay taken until a new game. A level holds 64 pickups and 64 crumbling tiles, none in the last column,
+  They stay taken until the level is played afresh. A level holds 64 pickups and 64 crumbling tiles, none in the last column,
   and a pickup cannot sit right beside a crumbling tile.
 - **Enemies** patrol the number of cells you choose. A level holds 32, but only three can be awake at once.
   The Sprites tab sets how each kind behaves (Patrol, Fly, Jump, or Swing for a rope), its health, damage and points.
@@ -56,13 +80,15 @@ Hold Q while falling to grab a ladder or rope. On a swinging rope, press Q again
 - A standing jump rises 42 pixels, just over five tiles.
 - "Level checks" lists mistakes such as a missing exit. It cannot tell whether a level can be finished, but
   `tools/verify_player.py PROJECT.json GAME.sym GAME.sna solve` can: it searches for a route
-  and plays it. Use `fight` instead of `solve` to fight on the way, or `lose` to check the game over.
+  through every level and plays it. Use `fight` instead of `solve` to fight on the way, `lose` to check the game over,
+  or `again` to lose on level 2 and start again.
 
 ## Sprite rules
 
 - One player (24x24), one weapon (24x8 or 24x24) and as many enemy types as fit.
 - Sprites take the colour of the scenery behind them, so keep busy solid colours away from the action.
 - Enemies cost the most memory: each frame is stored eight times (four shifts, two directions).
+  Only the kinds a level uses count towards that level, so different levels can have different enemies.
 - The weapon's attack box hits enemies' body boxes, and enemies' attack boxes hit the player's body box.
   A frame with no body box uses the area of its ink. An enemy frame with no attack box uses its body box.
   A weapon frame with no attack box hits nothing.
@@ -71,15 +97,15 @@ Hold Q while falling to grab a ladder or rope. On a swinging rope, press Q again
 
 - **Music** is imported from the files trackers export for other players: YM (versions 2, 3, 5 and 6, packed or not)
   and PSG, at 50 steps a second. Tracker projects such as `.aks`, `.akg` and `.pt3` are not read, so export from the tracker.
-  From the command line: `studio tune PROJECT.json title|level TUNE.ym`.
-- **On a 128K** the title and level tunes each fill up to 16K of their own memory bank. They load after the main game,
-  so the game still starts, without music, if they are damaged. Sound effects borrow the third channel.
+  From the command line: `studio tune PROJECT.json title|LEVEL-NUMBER TUNE.ym`.
+- **On a 128K** the title and each level can have a tune, and levels can share one. A tune can be up to 16K, and all of them 32K.
+  They come last on the tape, so the game still starts, without music, if they are damaged. Sound effects borrow the third channel.
 - **On a 48K** the title tune is a two-note version made from the same file: the lowest note and the loudest other one,
   with a drum where noise starts. Only effects play during the game, because drawing leaves no time for beeper music.
 - **Effects** have up to 32 steps, 25 a second, each with a pitch, volume and noise. There are ten, one for each game event.
   A later one in the list takes over from an earlier one. On a 48K, volume is on or off and noise replaces the note.
 - Effects and the 48K tune share 5,120 bytes. A tune too long for that is cut on the 48K, and the build says where.
-- `GAME.sna` is a 48K snapshot, so it has no 128K music. Use the tape for that.
+- `game.sna` is a 48K snapshot, so it has no 128K music. Use `game128.sna` or the tape for that.
 
 ## Engine timing
 

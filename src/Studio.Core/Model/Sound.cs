@@ -52,5 +52,10 @@ public sealed class Tune
     public int Frames => Registers.Length / RegisterCount;
     public double Seconds => Frames / (double)FramesPerSecond;
 
+    /// <summary>Tunes that are copies of each other, such as one imported for two levels.</summary>
+    public static readonly IEqualityComparer<Tune> SameSound = EqualityComparer<Tune>.Create(
+        (a, b) => ReferenceEquals(a, b) || a is not null && b is not null && a.Name == b.Name && a.LoopFrame == b.LoopFrame && a.Registers.AsSpan().SequenceEqual(b.Registers),
+        t => HashCode.Combine(t.Name, t.LoopFrame, t.Frames));
+
     public ReadOnlySpan<byte> Frame(int index) => Registers.AsSpan(index * RegisterCount, RegisterCount);
 }
