@@ -31,6 +31,20 @@ public partial class SpriteView : UserControl
         OffsetX.ValueChanged += (_, _) => Change(s => s.OffsetX != (int)(OffsetX.Value ?? 0), s => s.OffsetX = (int)(OffsetX.Value ?? 0));
         OffsetY.ValueChanged += (_, _) => Change(s => s.OffsetY != (int)(OffsetY.Value ?? 0), s => s.OffsetY = (int)(OffsetY.Value ?? 0));
 
+        (Health.Maximum, Damage.Maximum, Points.Maximum) = (Sprite.MaxHealth, Sprite.MaxDamage, Sprite.MaxPoints);
+        BehaviourBox.ItemsSource = Enum.GetValues<Behaviour>();
+        BehaviourBox.SelectionChanged += (_, _) =>
+        {
+            if (BehaviourBox.SelectedItem is Behaviour behaviour) Change(s => s.Behaviour != behaviour, s => s.Behaviour = behaviour);
+        };
+        Health.ValueChanged += (_, _) => { if (Health.Value is { } value) Change(s => s.Health != (int)value, s => s.Health = (int)value); };
+        Damage.ValueChanged += (_, _) => { if (Damage.Value is { } value) Change(s => s.Damage != (int)value, s => s.Damage = (int)value); };
+        // The game counts in tens, so 125 becomes 120.
+        Points.ValueChanged += (_, _) =>
+        {
+            if (Points.Value is { } value) Change(s => s.Points != (int)value / 10 * 10, s => s.Points = (int)value / 10 * 10);
+        };
+
         foreach (var (button, tool) in new[]
                  {
                      (InkTool, SpriteTool.Ink), (BlackTool, SpriteTool.Black),
@@ -90,6 +104,19 @@ public partial class SpriteView : UserControl
             OffsetYLabel.Text = sprite.Role == SpriteRole.Weapon ? "Distance below player's head" : "Height above ground";
             OffsetX.Value = sprite.OffsetX;
             OffsetY.Value = sprite.OffsetY;
+            EnemyPanel.IsVisible = sprite.Role == SpriteRole.Enemy;
+            FightPanel.IsVisible = sprite.Behaviour != Behaviour.Swing;
+            BehaviourBox.SelectedItem = sprite.Behaviour;
+            BehaviourHint.Text = sprite.Behaviour switch
+            {
+                Behaviour.Fly => "Patrols while bobbing up and down.",
+                Behaviour.Jump => "Patrols, hopping every couple of seconds.",
+                Behaviour.Swing => "A rope: swings across its patrol and does no harm. The player holds its bottom end.",
+                _ => "Walks to and fro across its patrol.",
+            };
+            Health.Value = sprite.Health;
+            Damage.Value = sprite.Damage;
+            Points.Value = sprite.Points;
             DeleteFrame.IsEnabled = sprite.Frames.Count > 1;
 
             var animations = SpriteAnimation.NamesFor(sprite.Role);

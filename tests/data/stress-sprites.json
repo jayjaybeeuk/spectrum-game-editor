@@ -1,5 +1,5 @@
 {
- "version": 3,
+ "version": 4,
  "name": "SPRITE STRESS",
  "tiles": [
   {
@@ -770,7 +770,12 @@
       "#o#..##....##oo.oo#.##o#",
       "##ooooo##oo###oo#ooo###o"
      ],
-     "hurtbox": null,
+     "hurtbox": [
+      23,
+      23,
+      1,
+      1
+     ],
      "hitbox": null
     },
     {
@@ -800,7 +805,12 @@
       "o..#o.....###.##.o#.o..#",
       "oo#o#oooo##o####o#oo##o#"
      ],
-     "hurtbox": null,
+     "hurtbox": [
+      23,
+      23,
+      1,
+      1
+     ],
      "hitbox": null
     },
     {
@@ -830,7 +840,12 @@
       "#.o...o....oo.oo##..#o#o",
       "####oo###ooo##ooo#o#o###"
      ],
-     "hurtbox": null,
+     "hurtbox": [
+      23,
+      23,
+      1,
+      1
+     ],
      "hitbox": null
     },
     {
@@ -860,7 +875,12 @@
       "#o.#.o.#...o.ooooo....o#",
       "o###o##o#o##oo##oo###o#o"
      ],
-     "hurtbox": null,
+     "hurtbox": [
+      23,
+      23,
+      1,
+      1
+     ],
      "hitbox": null
     },
     {
@@ -890,7 +910,12 @@
       "#.oo.#o.##...o.o..o#.#.#",
       "#ooooo#o#####oo#o#o#####"
      ],
-     "hurtbox": null,
+     "hurtbox": [
+      23,
+      23,
+      1,
+      1
+     ],
      "hitbox": null
     }
    ],
@@ -942,7 +967,12 @@
       "o#o##oooooo##o#oo#oo#ooo"
      ],
      "hurtbox": null,
-     "hitbox": null
+     "hitbox": [
+      23,
+      0,
+      1,
+      1
+     ]
     },
     {
      "pixels": [
@@ -956,7 +986,12 @@
       "o#o#ooo##o###o#oo#oo#oo#"
      ],
      "hurtbox": null,
-     "hitbox": null
+     "hitbox": [
+      23,
+      0,
+      1,
+      1
+     ]
     }
    ],
    "animations": [
@@ -1002,8 +1037,18 @@
       "#.o.....#.#oo#.o",
       "o##oo#o####o####"
      ],
-     "hurtbox": null,
-     "hitbox": null
+     "hurtbox": [
+      0,
+      23,
+      1,
+      1
+     ],
+     "hitbox": [
+      0,
+      0,
+      1,
+      1
+     ]
     },
     {
      "pixels": [
@@ -1032,8 +1077,18 @@
       "#...#...#oo.##.o",
       "o##o##oo##oo#ooo"
      ],
-     "hurtbox": null,
-     "hitbox": null
+     "hurtbox": [
+      0,
+      23,
+      1,
+      1
+     ],
+     "hitbox": [
+      0,
+      0,
+      1,
+      1
+     ]
     }
    ],
    "animations": [
@@ -1041,7 +1096,13 @@
      "name": "walk",
      "steps": "0x2 1x3"
     }
-   ]
+   ],
+   "enemy": {
+    "behaviour": "Patrol",
+    "health": 9,
+    "damage": 1,
+    "points": 0
+   }
   },
   {
    "name": "E1",
@@ -1079,8 +1140,18 @@
       "#.o#...#.o..o#.o",
       "########o###o#oo"
      ],
-     "hurtbox": null,
-     "hitbox": null
+     "hurtbox": [
+      0,
+      23,
+      1,
+      1
+     ],
+     "hitbox": [
+      0,
+      0,
+      1,
+      1
+     ]
     },
     {
      "pixels": [
@@ -1109,8 +1180,18 @@
       "oo.o.o.###.#.o.#",
       "o##ooo###ooo#oo#"
      ],
-     "hurtbox": null,
-     "hitbox": null
+     "hurtbox": [
+      0,
+      23,
+      1,
+      1
+     ],
+     "hitbox": [
+      0,
+      0,
+      1,
+      1
+     ]
     }
    ],
    "animations": [
@@ -1118,7 +1199,13 @@
      "name": "walk",
      "steps": "1x2 0x2"
     }
-   ]
+   ],
+   "enemy": {
+    "behaviour": "Patrol",
+    "health": 9,
+    "damage": 1,
+    "points": 0
+   }
   }
  ],
  "start": [

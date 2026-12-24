@@ -17,6 +17,8 @@ public static class EngineFormat
     public const int MaxPairs = 256;
     public const int MaxMapColumns = 256;
 
+    /// <summary>Slower memory below the pairs, for code that rarely runs.</summary>
+    public const int LowCodeAddress = 0x7400;
     public const int PairsAddress = 0x8000;
     public const int AttributesAddress = 0xA000;
     public const int FlagsAddress = 0xA100;
@@ -31,8 +33,13 @@ public static class EngineFormat
     /// <summary>Enemies that can be active, and so on screen, at once.</summary>
     public const int ActiveEnemies = 3;
     public const int MaxEnemies = 32;
+    public const int MaxPickups = 64;
+    public const int MaxCrumbling = 64;
     /// <summary>How far outside the window, in pixels, enemies wake up and go to sleep.</summary>
     public const int WakeMargin = 24;
+
+    /// <summary>The one flag bit that <see cref="Model.TileFlags"/> leaves free.</summary>
+    public const int PickupFlag = 128;
 
     public const int PairTableSize = Shifts * 8 * MaxPairs;
     public const int MaxTitleLength = 24;
@@ -45,6 +52,7 @@ public static class EngineFormat
         Equ("WIN_ROWS", WindowRows);
         Equ("WIN_LEFT", WindowLeft);
         Equ("SCROLL_STEP", PixelsPerShift);
+        Equ("LOW_CODE", LowCodeAddress);
         Equ("PAIRS", PairsAddress);
         Equ("PAIR_ATTRS", AttributesAddress);
         Equ("PAIR_FLAGS", FlagsAddress);
@@ -57,6 +65,11 @@ public static class EngineFormat
         Equ("MAX_PLAYER_X", mapColumns * 8 - 24);
         foreach (var flag in Enum.GetValues<Model.TileFlags>().Where(f => f != Model.TileFlags.None))
             Equ("IS_" + flag.ToString().ToUpperInvariant(), (int)flag);
+        Equ("IS_PICKUP", PickupFlag);
+        foreach (var pickup in Enum.GetValues<Model.Pickup>().Where(p => p != Model.Pickup.None))
+            Equ("PICKUP_" + pickup.ToString().ToUpperInvariant(), (int)pickup);
+        foreach (var behaviour in Enum.GetValues<Model.Behaviour>())
+            Equ("DOES_" + behaviour.ToString().ToUpperInvariant(), (int)behaviour);
         var safe = new string(title.Select(c => c is >= ' ' and <= '~' and not '"' and not '\\' ? c : ' ').ToArray());
         if (safe.Length > MaxTitleLength) safe = safe[..MaxTitleLength];
         text.Append($"    MACRO TITLE_TEXT\n        DB \"{(safe.Length == 0 ? " " : safe)}\"\n    ENDM\n");

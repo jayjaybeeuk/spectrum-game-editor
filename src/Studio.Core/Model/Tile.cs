@@ -11,7 +11,12 @@ public enum TileFlags : byte
     Rope = 16,
     /// <summary>Touching this completes the level.</summary>
     Exit = 32,
+    /// <summary>A platform that vanishes shortly after it is stepped on.</summary>
+    Crumble = 64,
 }
+
+/// <summary>What the player gets by touching a tile, which then vanishes.</summary>
+public enum Pickup { None, Treasure, Potion, Armour, Weapon, Life }
 
 public sealed class Tile
 {
@@ -21,6 +26,10 @@ public sealed class Tile
     public byte[] Rows { get; } = new byte[Size];
     public ZxAttribute Attribute { get; set; } = new(7, 0, false);
     public TileFlags Flags { get; set; }
+    public Pickup Pickup { get; set; }
+
+    /// <summary>The game can take this tile off the map.</summary>
+    public bool IsRemovable => Pickup != Pickup.None || Flags.HasFlag(TileFlags.Crumble);
 
     public bool IsBlank => Rows.All(row => row == 0);
 

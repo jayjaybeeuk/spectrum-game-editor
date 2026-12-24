@@ -2,6 +2,18 @@ namespace Studio.Core.Model;
 
 public enum SpriteRole { Player, Weapon, Enemy }
 
+/// <summary>How an enemy moves between the ends of its patrol.</summary>
+public enum Behaviour
+{
+    Patrol,
+    /// <summary>Bobs up and down.</summary>
+    Fly,
+    /// <summary>Hops every couple of seconds.</summary>
+    Jump,
+    /// <summary>Not an enemy but a rope: slows towards each end, does no harm and can be held.</summary>
+    Swing,
+}
+
 public enum SpritePixel : byte { Clear, Ink, Paper }
 
 /// <summary>A rectangle in sprite pixels, facing right.</summary>
@@ -89,6 +101,14 @@ public sealed class Sprite
     /// <summary>Weapon only: position relative to the player, facing right.</summary>
     public int OffsetX { get; set; }
     public int OffsetY { get; set; }
+
+    // Enemies only.
+    public const int MaxHealth = 9, MaxDamage = 8, MaxPoints = 990;
+    public Behaviour Behaviour { get; set; }
+    public int Health { get; set; } = 1;
+    public int Damage { get; set; } = 1;
+    /// <summary>Score for beating it, in tens.</summary>
+    public int Points { get; set; } = 100;
 
     public List<SpriteFrame> Frames { get; } = [];
     public List<SpriteAnimation> Animations { get; } = [];

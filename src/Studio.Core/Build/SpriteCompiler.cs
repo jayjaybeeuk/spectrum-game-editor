@@ -36,6 +36,8 @@ public static class SpriteCompiler
         text.Append($"HAS_PLAYER EQU {(player is null ? 0 : 1)}\nHAS_WEAPON EQU {(weapon is null ? 0 : 1)}\n");
         if (player is null) return new CompiledSprites(text.ToString(), 0, messages);
 
+        if (weapon is not null && weapon.Frames.All(f => f.Hitbox is null))
+            messages.Add($"'{weapon.Name}' has no attack box on any frame, so it never hits anything");
         text.Append($"SPAWN_COUNT EQU {project.Enemies.Count}\n");
         text.Append($"ENEMY_COUNT EQU {Math.Min(project.Enemies.Count, EngineFormat.ActiveEnemies)}\n");
         text.Append($"START_X EQU {Math.Clamp(Placement.X(project.Start, player.Width), 0, project.Map.Columns * 8 - 24)}\n");
@@ -45,7 +47,13 @@ public static class SpriteCompiler
 
         text.Append("    MACRO SPRITE_DATA\n");
         WriteCached("player", player);
-        if (weapon is not null) WriteCached("weapon", weapon);
+        if (weapon is not null)
+        {
+            WriteCached("weapon", weapon);
+            var shown = weapon.Frames.Find(f => f.Hitbox is not null) ?? weapon.Frames[0];
+            text.Append("weapon_icon:\n"); // eight lines from the middle, for the status display
+            Bytes(Rows(weapon, shown, false, 0, 3).Skip((weapon.Height - 8) / 2).Take(8).SelectMany(r => r.Select(b => b.Pixels)));
+        }
         foreach (var i in used) WriteShifted($"enemy{i}", project.Sprites[i]);
         WriteSpawns();
         text.Append("    ENDM\n");
@@ -116,8 +124,10 @@ public static class SpriteCompiler
                 text.Append($"{label}_{name}:\n");
                 Bytes([.. steps.SelectMany(s => new[] { (byte)s.Frame, (byte)s.Duration }), 0xFF]);
             }
-            text.Append($"{label}_boxes:\n"); // per frame: hurt x,y,w,h then hit x,y,w,h; a width of 0 means none
-            Bytes(sprite.Frames.SelectMany(f => new[] { f.Hurtbox ?? default, f.Hitbox ?? default })
+            // Per frame, facing right then left: the body box, then the attack box, as x, y, width, height.
+            text.Append($"{label}_boxes:\n");
+            Bytes(sprite.Frames.SelectMany(f => new[] { false, true }.SelectMany(left => new[] { Body(f), Attack(sprite, f) }
+                .Select(b => left ? b with { X = sprite.Width - b.X - b.Width } : b)))
                 .SelectMany(b => new[] { (byte)b.X, (byte)b.Y, (byte)b.Width, (byte)b.Height }));
         }
 
@@ -129,14 +139,46 @@ public static class SpriteCompiler
             {
                 var sprite = project.Sprites[enemy.Sprite];
                 var x = Math.Clamp(Placement.X(enemy.At, sprite.Width), 0, right);
-                var (from, to) = (Math.Max(0, x - enemy.Left * 8), Math.Min(right, x + enemy.Right * 8));
+                var (from, to) = (Math.Max(sprite.Behaviour == Behaviour.Swing ? CachedWidth / 2 - sprite.Width / 2 : 0, x - enemy.Left * 8), Math.Min(right, x + enemy.Right * 8));
                 // Facing right makes an enemy move right first, so one that cannot must face left.
-                text.Append($"    DW {x}\n    DB {Math.Max(0, Placement.Y(enemy.At, sprite.Height))},{(to > x ? 0 : 1)}\n");
+                var (above, below) = Reach(sprite.Behaviour);
+                var y = Math.Clamp(Placement.Y(enemy.At, sprite.Height), above, TileMap.Rows * Tile.Size - sprite.Height - below);
+                text.Append($"    DW {x}\n    DB {y},{(to > x ? 0 : 1)}\n");
                 text.Append($"    DW enemy{enemy.Sprite}_frames, enemy{enemy.Sprite}_walk, {from}, {to}\n");
-                bytes += 12;
+                // A rope does no harm and scores nothing, so it says there where the player's 24x24 frame hangs.
+                var (damage, points) = sprite.Behaviour == Behaviour.Swing
+                    ? ((byte)(sprite.Width / 2 - CachedWidth / 2), (byte)(sprite.Height - 8))
+                    : ((byte)sprite.Damage, Bcd(sprite.Points / 10));
+                text.Append($"    DB {(int)sprite.Behaviour},{sprite.Health},{damage},{points}\n    DW enemy{enemy.Sprite}_boxes\n");
+                bytes += 18;
             }
         }
     }
+
+    private static byte Bcd(int value) => (byte)(value / 10 * 16 + value % 10);
+
+    /// <summary>How far a behaviour moves a sprite above and below where it is placed.</summary>
+    public static (int Above, int Below) Reach(Behaviour behaviour) => behaviour switch
+    {
+        Behaviour.Fly => (8, 8),
+        Behaviour.Jump => (21, 0),
+        _ => (0, 0),
+    };
+
+    /// <summary>A frame with no body box can be hurt anywhere it is drawn.</summary>
+    public static Box Body(SpriteFrame frame)
+    {
+        if (frame.Hurtbox is { } box) return box;
+        var ink = (from y in Enumerable.Range(0, frame.Height) from x in Enumerable.Range(0, frame.Width)
+                   where frame[x, y] == SpritePixel.Ink select (x, y)).ToList();
+        if (ink.Count == 0) return default;
+        var (left, top) = (ink.Min(p => p.x), ink.Min(p => p.y));
+        return new Box(left, top, ink.Max(p => p.x) - left + 1, ink.Max(p => p.y) - top + 1);
+    }
+
+    /// <summary>Enemies hurt with their whole body unless an attack box says otherwise. Weapons need a box.</summary>
+    public static Box Attack(Sprite sprite, SpriteFrame frame) =>
+        frame.Hitbox ?? (sprite.Role == SpriteRole.Enemy ? Body(frame) : default);
 
     private static (byte Mask, byte Pixels)[][] Rows(Sprite sprite, SpriteFrame frame, bool left, int shift, int width)
     {

@@ -23,6 +23,21 @@ E_MAX       EQU 14
 E_SIZE      EQU 16
 ENTITIES    EQU ENEMY_COUNT + 2
 
+; What only enemies need, kept apart in the same order
+S_SPAWN     EQU 0               ; which of the level's enemies this is
+S_BLINK     EQU 1               ; steps until it can be hit again
+S_PHASE     EQU 2
+S_BASE_Y    EQU 3
+S_BEHAVIOUR EQU 4
+S_HEALTH    EQU 5
+S_DAMAGE    EQU 6               ; a rope keeps its handhold in these two
+S_HAND_X    EQU 6
+S_POINTS    EQU 7
+S_HAND_Y    EQU 7
+S_BOXES     EQU 8
+S_SIZE      EQU 10
+HIT_STEPS   EQU 16              ; longer than one swing
+
 PLAYER_AT   EQU 88              ; where the player stays while the room scrolls
 
 ; ---------------------------------------------------------------------------
@@ -128,64 +143,36 @@ draw_routines:
 ; ---------------------------------------------------------------------------
 WAKES_PER_STEP  EQU 4           ; 32 enemies take 8 steps, or 16 pixels
 
-; Put everything back where the level starts.
-start_level:
-    ld ix, player
-    ld hl, START_X
-    ld (player + E_X), hl
-    ld (ix + E_Y), START_Y
-    ld (ix + E_FACING), 0
-    ld hl, player_idle
-    call play_animation
-    xor a
-    ld (weapon + E_KIND), a
-    ld (player_mode), a
-    ld (level_done), a
-    ld (restart_due), a
-    dec a
-    ld (last_keys), a           ; a key still held does not act at once
-    call move_camera
-    IF ENEMY_COUNT
-        ld ix, enemies
-        ld b, ENEMY_COUNT
-        ld de, E_SIZE
-.sleep:
-        ld (ix + E_KIND), 0
-        add ix, de
-        djnz .sleep
-        ld hl, spawn_awake
-        ld b, SPAWN_COUNT
-.unmark:
-        ld (hl), 0
-        inc hl
-        djnz .unmark
-        ld a, 255               ; begin with the first
-        ld (next_spawn), a
-        ld b, SPAWN_COUNT
-.wake:
-        push bc
-        ld a, 1                 ; even if they are in view
-        call wake_next_enemy
-        pop bc
-        djnz .wake
-    ENDIF
-    jp build_display_list
-
 update_sprites:
     ld hl, steps
     inc (hl)
+    IF CRUMBLE_CELLS
+        ld hl, crumbling
+        ld b, CRUMBLING_AT_ONCE
+.crumble:
+        ld a, (hl)
+        or a
+        jr z, .not_crumbling
+        dec (hl)
+        inc hl
+        call z, crumble_now
+        dec hl
+.not_crumbling:
+        inc hl
+        inc hl
+        inc hl
+        djnz .crumble
+    ENDIF
     IF ENEMY_COUNT
         ld ix, enemies
-        ld iy, slot_spawns
+        ld iy, slots
         ld b, ENEMY_COUNT
 .enemy:
         push bc
         ld a, (ix + E_KIND)
         or a
         call nz, update_enemy
-        ld bc, E_SIZE
-        add ix, bc
-        inc iy
+        call next_slot
         pop bc
         djnz .enemy
         DUP WAKES_PER_STEP
@@ -194,27 +181,15 @@ update_sprites:
         EDUP
     ENDIF
     call print_message
+    call update_status
     call update_player
+    call update_combat
     ld a, (restart_due)
     or a
-    jr z, .carry_on
-    ld a, (message_shown)
-    or a
+    jr z, build_display_list
+    dec a
     jp z, start_level
-    xor a
-    ld (message_shown), a
-    call clear_message
-    jp start_level
-.carry_on:
-    ld a, (message_due)
-    or a
-    jp z, build_display_list
-    xor a
-    ld (message_due), a
-    inc a
-    ld (message_shown), a
-    call show_message
-    ; fall through
+    jp new_game
 
 ; ---------------------------------------------------------------------------
 build_display_list:
@@ -353,6 +328,7 @@ place_sprite:
     ld a, (ix + E_KIND)
     or a
     ret z
+    ret m                       ; bit 7 = blinking, and off at the moment
     ; Screen position + 24, so 0 is the left edge of the black columns.
     ld l, (ix + E_X)
     ld h, (ix + E_X + 1)
@@ -753,11 +729,12 @@ near_window:
 spawn_address:
     ld h, 0
     add hl, hl
-    add hl, hl
     ld d, h
     ld e, l
     add hl, hl
-    add hl, de                  ; 12 bytes each
+    add hl, hl
+    add hl, hl
+    add hl, de                  ; 18 bytes each
     ld de, enemy_spawns
     add hl, de
     ret
@@ -808,15 +785,16 @@ wake_next_enemy:
     jr c, .asleep
 .find_slot:
     ld ix, enemies
-    ld iy, slot_spawns
+    ld iy, slots
     ld b, ENEMY_COUNT
-    ld de, E_SIZE
 .slot:
     ld a, (ix + E_KIND)
     or a
     jr z, .wake
+    ld de, E_SIZE
     add ix, de
-    inc iy
+    ld de, S_SIZE
+    add iy, de
     djnz .slot
 .asleep:
     pop hl
@@ -837,6 +815,21 @@ wake_next_enemy:
     inc de
     inc de
     ld bc, 4                    ; limits
+    ldir
+    push iy
+    pop de
+    inc de                      ; spawn
+    ld b, 0
+    ex de, hl
+    ld (hl), b                  ; blink
+    inc hl
+    ld (hl), b                  ; phase
+    inc hl
+    ld a, (ix + E_Y)
+    ld (hl), a                  ; the height it moves about
+    inc hl
+    ex de, hl
+    ld c, 6                     ; behaviour, health, damage, points, boxes
     ldir
     ld (ix + E_KIND), 2
     call restart_animation
@@ -867,9 +860,73 @@ update_enemy:
     ret
 .awake:
     call animate
+    ld a, (iy + S_BLINK)
+    or a
+    jr z, .steady
+    dec a
+    ld (iy + S_BLINK), a
+    and 2
+    rrca
+    rrca                        ; bit 7 while it is not drawn
+.steady:
+    or 2
+    ld (ix + E_KIND), a
+    ld a, (iy + S_BEHAVIOUR)
+    ASSERT DOES_PATROL == 0 && DOES_FLY == 1 && DOES_JUMP == 2 && DOES_SWING == 3
+    or a
+    jr z, .patrol
+    dec a
+    jr z, .fly
+    dec a
+    jr nz, .swing
+    ld a, (iy + S_PHASE)        ; jump: hop, then walk until it comes round again
+    inc a
+    and HOP_EVERY - 1
+    ld (iy + S_PHASE), a
+    cp HOP_STEPS
+    jr nc, .patrol
+    ld hl, hop
+    jr .set_height
+.fly:
+    ld a, (iy + S_PHASE)
+    inc a
+    ld (iy + S_PHASE), a
+    rra
+    and 31
+    ld hl, wave
+.set_height:
+    ld e, a
+    ld d, 0
+    add hl, de
+    ld a, (iy + S_BASE_Y)
+    sub (hl)
+    ld (ix + E_Y), a
+.patrol:
     ld a, (steps)
     rra
     ret c                       ; half the player's speed
+    jr .walk
+.swing:
+    ld l, (ix + E_X)            ; slow within 16 pixels of either end
+    ld h, (ix + E_X + 1)
+    push hl
+    ld e, (ix + E_MIN)
+    ld d, (ix + E_MIN + 1)
+    or a
+    sbc hl, de
+    ld de, 16
+    sbc hl, de
+    pop de
+    jr c, .walk
+    ld l, (ix + E_MAX)
+    ld h, (ix + E_MAX + 1)
+    or a
+    sbc hl, de
+    ld de, 16
+    sbc hl, de
+    jr c, .walk
+    call .walk                  ; and twice the speed in between
+.walk:
     ld l, (ix + E_X)
     ld h, (ix + E_X + 1)
     ld a, (ix + E_FACING)
@@ -909,17 +966,24 @@ update_enemy:
     ld (ix + E_FACING), a
     ret
 
+; Height above where it was placed
+HOP_EVERY       EQU 64
+hop:            DB 0, 6, 11, 15, 18, 20, 21, 21, 20, 18, 15, 11, 6, 0
+HOP_STEPS       EQU $ - hop
+wave:           DB 0, 2, 3, 4, 6, 7, 7, 8, 8, 8, 7, 7, 6, 4, 3, 2
+                DB 0, -2, -3, -4, -6, -7, -7, -8, -8, -8, -7, -7, -6, -4, -3, -2
+
 next_spawn:     DB 0
-slot_spawns:    DS ENEMY_COUNT
+slots:          DS ENEMY_COUNT * S_SIZE
 spawn_awake:    DS SPAWN_COUNT
     ENDIF
 
     INCLUDE "player.asm"
+    INCLUDE "combat.asm"
 
 ; ---------------------------------------------------------------------------
 list_ptr:   DW display_list
 steps:      DB 0
-message_shown: DB 0
 
 enemies:    DS ENEMY_COUNT * E_SIZE
 player:     DW 0

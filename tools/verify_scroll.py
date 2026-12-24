@@ -67,10 +67,12 @@ class Room:
             ink, paper = colour(t["ink"], t["bright"]), colour(t["paper"], t["bright"])
             self.tiles.append((bits, ink, paper, not any(map(any, bits))))
         self.map = [[int(r[i:i + 2], 16) for i in range(0, len(r), 2)] for r in data["map"]]
+        flags = [t.get("flags", "None") for t in data["tiles"]]
+        self.empty = next((i for i, t in enumerate(self.tiles) if t[3] and flags[i] == "None"), 0)
         self.sprites = [Sprite(s) for s in data.get("sprites") or []]
         by_role = lambda role: [Sprite(s) for s in data.get("sprites") or [] if s["role"] == role]
         self.player, self.weapon = by_role("Player"), by_role("Weapon")
-        self.cache = {}
+        self.cache, self.name = {}, data["name"]
 
     def sprite(self, index, enemy_count, which):
         if index < enemy_count:
@@ -80,13 +82,15 @@ class Room:
     def picture(self, state):
         if state in self.cache:
             return self.cache[state]
-        x, entities = state
-        bits = [[self.tiles[self.map[y // 8][p // 8]][0][y % 8][p % 8] for p in range(x, x + COLS * 8)]
+        x, entities, gone = state
+        # Tiles that crumbled or were picked up leave the first empty tile behind.
+        level = [[self.empty if (c, r) in gone else t for c, t in enumerate(row)] for r, row in enumerate(self.map)]
+        bits = [[self.tiles[level[y // 8][p // 8]][0][y % 8][p % 8] for p in range(x, x + COLS * 8)]
                 for y in range(ROWS * 8)]
         enemy_count = len(entities) - 2
         drawn = []
         for i, (ex, ey, facing, frame, kind, which) in enumerate(entities):
-            if kind:
+            if kind and kind < 128:     # bit 7 hides a sprite that is blinking
                 sprite = self.sprite(i, enemy_count, which)
                 drawn.append((sprite.feet_row(frame, ey, 2 if i >= enemy_count else 1), i, sprite, ex - x, ey, facing, frame))
         for _, _, sprite, sx, sy, facing, frame in sorted(drawn, key=lambda d: d[:2]):
@@ -98,8 +102,8 @@ class Room:
         for y in range(ROWS * 8):
             out = []
             for c in range(COLS):
-                left = self.tiles[self.map[y // 8][x // 8 + c]]
-                right = self.tiles[self.map[y // 8][min(x // 8 + c + 1, len(self.map[0]) - 1)]]
+                left = self.tiles[level[y // 8][x // 8 + c]]
+                right = self.tiles[level[y // 8][min(x // 8 + c + 1, len(level[0]) - 1)]]
                 _, ink, paper, _ = right if left[3] else left
                 out += [ink if b else paper for b in bits[y][c * 8:c * 8 + 8]]
             rows.append(out)
@@ -246,8 +250,39 @@ def main():
             e = [mem[sym["enemies"] + 16 * i + n] for n in range(6)]
             which = mem[sym["enemies"] + 16 * i + 6] + 256 * mem[sym["enemies"] + 16 * i + 7]
             out.append((e[0] + 256 * e[1], *e[2:], kinds.get(which)))
-        return mem[sym["camera_x"]] + 256 * mem[sym["camera_x"] + 1], tuple(out)
+        gone = frozenset()
+        now = [mem[i] for i in range(sym["MAP"], sym["MAP"] + ROWS * 256)] if changes else first_map
+        if now != first_map:
+            gone = frozenset((i & 255, i >> 8) for i, (a, b) in enumerate(zip(first_map, now))
+                             if a != b and mem[sym["PAIR_FLAGS"] + a] != mem[sym["PAIR_FLAGS"] + b])
+        return mem[sym["camera_x"]] + 256 * mem[sym["camera_x"] + 1], tuple(out), gone
 
+    def status_faults():
+        """Read the status display off the screen and compare it with the game's own numbers."""
+        text = lambda row, column, n: "".join(
+            font.get(tuple(mem[0x4000 + (row & 24) * 256 + (row & 7) * 32 + column + i + 256 * line] for line in range(8)), "?")
+            for i in range(n))
+        cells = lambda row, column, n: [mem[0x5800 + row * 32 + column + i] for i in range(n)]
+        value = lambda name: mem[sym[name]]
+        faults = []
+        def compare(name, got, want):
+            if got != want:
+                faults.append(f"{name} shows {got!r}, should be {want!r}")
+        if not value("status_due"):
+            points = "".join(f"{mem[sym['score'] + i]:02x}" for i in (2, 1, 0))
+            compare("status", text(17, 4, 25), f"SCORE {points}0     LIVES {value('lives')}")
+            compare("health", cells(19, 11, 8), [0x44] * value("health") + [1] * (8 - value("health")))
+            compare("armour", cells(19, 20, 6), [0x45 if value("armour") else 1] * 6)
+            compare("weapon", cells(19, 27, 3), [0x46 if value("weapon_power") > 1 else sym["HUD_ATTR"]] * 3)
+        if not value("message_left"):
+            wanted = {2: "LEVEL COMPLETE - PRESS SPACE", 3: "  GAME OVER - PRESS SPACE   "}.get(value("game_state"), room.name.ljust(28)[:28])
+            compare("message", text(21, 4, 28), wanted)
+        return faults
+
+    changes = sym.get("CRUMBLE_CELLS", 0) + sym.get("PICKUP_CELLS", 0)
+    first_map = [mem[i] for i in range(sym["MAP"], sym["MAP"] + ROWS * 256)]
+    font = {tuple(mem[0x3C00 + c * 8 + i] for i in range(8)): chr(c) for c in range(32, 96)}
+    status = {}
     log.clear()
     before = screen()
     frame = r[T] // frame_t
@@ -267,6 +302,9 @@ def main():
             busy = max(busy, r[T] - render_stop)
             stats.append((render_start % frame_t, render_stop - render_start,
                           frame_t * 2 - (r[T] - render_start // frame_t * frame_t)))
+            if sprites and step > 8:
+                for fault in status_faults():
+                    status.setdefault(fault, step)
             render_start = 0
             step += 1
             if route:
@@ -305,11 +343,12 @@ def main():
                 if attrs[y][c]:
                     failures.append(f"frame {n}: colour outside the window at line {y}, column {c}")
 
+    failures += [f"step {n}: {fault}" for fault, n in status.items()]
     least = min(slack)
     print(f"{'128K' if is128 else '48K'}: {len(seen)} frames shown, cameras {seen[0]}..{seen[-1]}")
     print(f"  render starts at T={stats[0][0]}, takes {min(s[1] for s in stats)}-{max(s[1] for s in stats)} T")
     print(f"  left before the beam returns: {least} T, at the tightest line")
-    print(f"  left for game logic after drawing: {min(s[2] for s in stats)} T, of which {busy} T used")
+    print(f"  left after game logic, which takes up to {busy} T: {min(s[2] for s in stats)} T")
     if least < a.reserve:
         failures.append(f"less than {a.reserve} T left before the beam returns")
     for f in failures[:8]:

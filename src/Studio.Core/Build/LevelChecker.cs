@@ -33,6 +33,23 @@ public static class LevelChecker
         if (Enumerable.Range(0, TileMap.Rows).Any(r => ((At(0, r) | At(map.Columns - 1, r)) & (TileFlags.Ladder | TileFlags.Rope)) != 0))
             problems.Add(new("Ladders and ropes cannot be in the first or last column.", true));
 
+        var cells = (from r in Enumerable.Range(0, TileMap.Rows) from c in Enumerable.Range(0, map.Columns)
+                     where tiles[map[c, r]].IsRemovable select (Column: c, Row: r, Tile: tiles[map[c, r]])).ToList();
+        if (cells.Count > 0 && !tiles.Any(LevelCompiler.IsEmpty))
+            problems.Add(new("Pickups and crumbling tiles need an empty tile with no behaviour to leave behind.", true));
+        if (cells.Any(c => c.Column == map.Columns - 1))
+            problems.Add(new("Pickups and crumbling tiles cannot be in the last column.", true));
+        foreach (var (name, count, most) in new[]
+                 {
+                     ("pickups", cells.Count(c => c.Tile.Pickup != Pickup.None), EngineFormat.MaxPickups),
+                     ("crumbling tiles", cells.Count(c => c.Tile.Pickup == Pickup.None), EngineFormat.MaxCrumbling),
+                 })
+            if (count > most) problems.Add(new($"The level has {count} {name}. The most is {most}.", true));
+        // Pickups stay taken after losing a life but crumbled tiles come back, so they cannot share a pair.
+        foreach (var c in cells.Where(c => c.Column + 1 < map.Columns && tiles[map[c.Column + 1, c.Row]] is { IsRemovable: true } next
+                                           && next.Pickup == Pickup.None != (c.Tile.Pickup == Pickup.None)))
+            problems.Add(new($"The pickup and crumbling tile side by side at column {c.Column}, row {c.Row} need a gap.", true));
+
         if (project.Enemies.Count > EngineFormat.MaxEnemies)
             problems.Add(new($"The level has {project.Enemies.Count} enemies. The most is {EngineFormat.MaxEnemies}.", true));
         foreach (var enemy in project.Enemies)

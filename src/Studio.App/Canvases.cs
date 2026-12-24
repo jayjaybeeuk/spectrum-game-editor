@@ -252,6 +252,8 @@ public sealed class MapCanvas : SessionCanvas
         set { _showBehaviour = value; InvalidateVisual(); }
     }
 
+    public static readonly Color PickupColour = Colors.HotPink;
+
     public static Color BehaviourColour(TileFlags flags) => flags switch
     {
         _ when flags.HasFlag(TileFlags.Hazard) => Colors.OrangeRed,
@@ -259,6 +261,7 @@ public sealed class MapCanvas : SessionCanvas
         _ when flags.HasFlag(TileFlags.Solid) => Colors.CornflowerBlue,
         _ when flags.HasFlag(TileFlags.Ladder) => Colors.LimeGreen,
         _ when flags.HasFlag(TileFlags.Rope) => Colors.Turquoise,
+        _ when flags.HasFlag(TileFlags.Crumble) => Colors.SandyBrown,
         _ when flags.HasFlag(TileFlags.Platform) => Colors.Violet,
         _ => Colors.Transparent,
     };
@@ -286,8 +289,8 @@ public sealed class MapCanvas : SessionCanvas
         if (ShowBehaviour)
             for (var c = 0; c < project.Map.Columns; c++)
                 for (var r = 0; r < TileMap.Rows; r++)
-                    if (project.Tiles[project.Map[c, r]].Flags is var flags and not TileFlags.None)
-                        context.FillRectangle(new SolidColorBrush(BehaviourColour(flags), 0.55), new Rect(c * CellSize, r * CellSize, CellSize, CellSize));
+                    if (project.Tiles[project.Map[c, r]] is var tile && (tile.Flags != TileFlags.None || tile.Pickup != Pickup.None))
+                        context.FillRectangle(new SolidColorBrush(tile.Pickup != Pickup.None ? PickupColour : BehaviourColour(tile.Flags), 0.55), new Rect(c * CellSize, r * CellSize, CellSize, CellSize));
         if (ShowGrid) Grid(context, width, height, Session.Tool == MapTool.Blocks ? CellSize * Block.Size : CellSize, 0.10);
 
         var screen = new Pen(new SolidColorBrush(Colors.White, 0.45), 1, DashStyle.Dash);

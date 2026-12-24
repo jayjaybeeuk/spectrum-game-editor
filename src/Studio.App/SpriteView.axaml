@@ -22,6 +22,19 @@
               <TextBlock x:Name="OffsetYLabel" />
               <NumericUpDown x:Name="OffsetY" Minimum="0" Maximum="72" Increment="1" FormatString="0" />
             </StackPanel>
+            <StackPanel x:Name="EnemyPanel" Spacing="4">
+              <TextBlock Text="Behaviour" />
+              <ComboBox x:Name="BehaviourBox" HorizontalAlignment="Stretch" />
+              <TextBlock x:Name="BehaviourHint" Opacity="0.6" FontSize="11" TextWrapping="Wrap" />
+              <StackPanel x:Name="FightPanel" Spacing="4">
+                <TextBlock Text="Hits to beat" />
+                <NumericUpDown x:Name="Health" Minimum="1" Increment="1" FormatString="0" />
+                <TextBlock Text="Damage to player, who has 8" />
+                <NumericUpDown x:Name="Damage" Minimum="0" Increment="1" FormatString="0" />
+                <TextBlock Text="Points" />
+                <NumericUpDown x:Name="Points" Minimum="0" Increment="10" FormatString="0" />
+              </StackPanel>
+            </StackPanel>
           </StackPanel>
         </StackPanel>
       </ScrollViewer>

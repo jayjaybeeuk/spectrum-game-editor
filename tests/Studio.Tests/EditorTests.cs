@@ -238,15 +238,49 @@ public class EditorTests
         Dispatcher.UIThread.RunJobs();
         Screenshot(window, "sprites.png");
         var before = window.Session.Project.ToJson();
+        var count = window.Session.Project.Sprites.Count;
         window.Session.AddSprite(SpriteRole.Enemy, 24, 24);
         window.Session.AddFrame(copySelected: true);
         window.Session.AddStep();
-        Assert.Equal(5, view.FindControl<ListBox>("SpriteList")!.ItemCount);
+        Assert.Equal(count + 1, view.FindControl<ListBox>("SpriteList")!.ItemCount);
         Assert.Equal(2, window.Session.Animation!.Steps.Count);
         for (var i = 0; i < 3; i++) window.Session.Undo();
         Assert.Equal(before, window.Session.Project.ToJson());
         while (window.Session.Sprite is not null) window.Session.DeleteSprite();
         Assert.True(view.FindControl<TextBlock>("EmptyText")!.IsVisible);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Fighting_settings_and_pickups_are_edited_and_undone() => OnWindow(window =>
+    {
+        var session = window.Session;
+        var before = session.Project.ToJson();
+        window.FindControl<ComboBox>("PickupBox")!.SelectedItem = Pickup.Potion;
+        Assert.Equal(Pickup.Potion, session.Tile.Pickup);
+        session.AddTile(copySelected: true);
+        Assert.Equal(Pickup.Potion, session.Tile.Pickup);
+        window.FindControl<CheckBox>("BehaviourBox")!.IsChecked = true;
+        Dispatcher.UIThread.RunJobs();
+        Screenshot(window, "pickups.png");
+
+        var view = OpenSprites(window);
+        session.SelectSprite(session.Project.Sprites.FindIndex(s => s.Role == SpriteRole.Enemy));
+        T Control<T>(string name) where T : Control => view.FindControl<T>(name)!;
+        Control<ComboBox>("BehaviourBox").SelectedItem = Behaviour.Jump;
+        Control<NumericUpDown>("Health").Value = 5;
+        Control<NumericUpDown>("Damage").Value = 3;
+        Control<NumericUpDown>("Points").Value = 125;
+        Dispatcher.UIThread.RunJobs();
+        var sprite = session.Sprite!;
+        Assert.Equal((Behaviour.Jump, 5, 3, 120), (sprite.Behaviour, sprite.Health, sprite.Damage, sprite.Points));
+        Assert.Equal(120, Control<NumericUpDown>("Points").Value);
+        Screenshot(window, "enemy.png");
+        Control<ComboBox>("BehaviourBox").SelectedItem = Behaviour.Swing;
+        Assert.False(Control<StackPanel>("FightPanel").IsVisible);
+        session.SelectSprite(0);
+        Assert.False(Control<StackPanel>("EnemyPanel").IsVisible);
+        while (session.Project.ToJson() != before) session.Undo();
         return Task.CompletedTask;
     });
 
