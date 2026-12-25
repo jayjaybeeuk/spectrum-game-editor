@@ -1,6 +1,6 @@
 """The rules of the game, written independently of the Z80 code, and a route finder.
 
-Positions are the top left of a sprite. The player's body is x+6 to x+17 and the feet are line y+23.
+Positions are the top left of a sprite, and y is below 0 when a jump goes over the top of the map. The player's body is x+6 to x+17 and the feet are line y+23.
 Everything here is worked out from the project file, never from compiled data.
 """
 import heapq
@@ -505,9 +505,7 @@ class Level:
         dy = ARC[s.arc]
         s.arc = min(s.arc + 1, len(ARC) - 1)
         if dy < 0:
-            if s.y + dy < 0:
-                s.y, s.arc = 0, FALL
-            elif any(self.at(s, s.x + dx, s.y + dy) & SOLID for dx in BODY):
+            if any(self.at(s, s.x + dx, s.y + dy) & SOLID for dx in BODY):
                 s.y, s.arc = (s.y + dy) // 8 * 8 + 8, FALL
             else:
                 s.y += dy
@@ -537,7 +535,7 @@ class Level:
         for dy in (4, 12, 20):
             for dx in (8, 15):
                 c = (s.x + dx) >> 3, (s.y + dy) >> 3
-                if c not in s.gone and self.pickups[self.tiles[c[1]][c[0]]]:
+                if c[1] >= 0 and c not in s.gone and self.pickups[self.tiles[c[1]][c[0]]]:
                     s.gone |= {c}
                     self.hear(s, "Pickup")
                     self.take(s, self.pickups[self.tiles[c[1]][c[0]]])

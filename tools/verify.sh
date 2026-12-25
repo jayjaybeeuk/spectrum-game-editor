@@ -8,6 +8,7 @@ ROOM=tests/data/stress-room.json; B=build/stress          # dense scenery, no sp
 CAST=tests/data/stress-sprites.json; C=build/sprites       # the same with solid noise sprites
 GAME=samples/test-room.json; G=build                       # the demo game
 MAZE=tests/data/physics-maze.json; Z=build/maze            # random terrain for the player's movement
+TOP=tests/data/open-top.json; U=build/top                  # jumps over the top of the map, and a wall with no other way past
 EDGE=build/edge.json; E=build/edge                         # the same, with an enemy at the left edge of level 1
 K=build/boss                                               # the same, starting at the boss
 OUT=$(mktemp -d)
@@ -17,7 +18,7 @@ MADE=$PWD/build/studio-level.json; D=build/made
 mkdir -p build
 STUDIO_LEVEL=$MADE dotnet test tests/Studio.Tests -v q >"$OUT/tests" 2>&1 && echo "ok    editor-tests" || { echo "WRONG editor-tests"; tail -20 "$OUT/tests"; exit 1; }
 STUDIO=src/Studio.Cli/bin/Debug/net10.0/Studio.Cli
-$STUDIO build $ROOM $B && $STUDIO build $CAST $C && $STUDIO build $GAME $G && $STUDIO build $GAME $K 4 && $STUDIO build $MAZE $Z && $STUDIO build $MADE $D || exit 1
+$STUDIO build $ROOM $B && $STUDIO build $CAST $C && $STUDIO build $GAME $G && $STUDIO build $GAME $K 4 && $STUDIO build $MAZE $Z && $STUDIO build $TOP $U && $STUDIO build $MADE $D || exit 1
 python3 - <<'P' && $STUDIO build build/big.json build/big || exit 1
 import json, random
 d = json.load(open("tests/data/stress-sprites.json"))
@@ -57,6 +58,10 @@ broken() { # label, perl edit
     isr) expect 1 broken-isr $PY/python tools/verify_interrupts.py $d/game.sym $d/game.sna 7;;
     isr-data) expect 1 broken-isr-data $PY/python tools/verify_interrupts.py $d/game.sym $d/game.sna sprites 1/8;;
     top-colours) expect 1 broken-$1 $PY/python tools/verify_scroll.py $GAME $d/game.sym $d/game128.sna --route "$OUT/route.txt" --steps 200;;
+    over-lines) expect 1 broken-$1 $PY/python tools/verify_scroll.py $TOP $d/game.sym $d/game.sna --route "$OUT/top.txt" --steps 60;;
+    over-isr) expect 1 broken-$1 $PY/python tools/verify_interrupts.py $d/game.sym $d/game.sna sprites 1/4 top;;
+    over-jump) expect 1 broken-$1 $PY/python tools/verify_player.py $TOP $d/game.sym $d/game.sna top;;
+    over-*) expect 1 broken-$1 $PY/python tools/verify_player.py $TOP $d/game.sym $d/game.sna random 1 4000;;
     load-*) expect 1 broken-$1 $PY/python tools/verify_loading.py $d 128 $G/tap128.z80 good;;
     hit-left) expect 1 broken-$1 $PY/python tools/verify_player.py $EDGE $d/game.sym $d/game.sna edge;;
     hit-*) expect 1 broken-$1 $PY/python tools/verify_player.py $GAME $d/game.sym $d/game.sna random 1 3000;;
@@ -90,6 +95,8 @@ go rules game-over $GAME $G/game.sym $G/game.sna lose "$OUT/lose.txt"
 go rules enemy-at-the-left-edge $EDGE $E/game.sym $E/game.sna edge
 go rules mouse-made-level-can-be-completed $MADE $D/game.sym $D/game.sna solve "$OUT/made.txt"
 for n in 1 2 3 4 5 6; do go rules rules-maze-$n $MAZE $Z/game.sym $Z/game.sna random $n 4000 "$OUT/maze$n.txt"; done
+go rules over-the-top-and-under-a-ceiling $TOP $U/game.sym $U/game.sna top "$OUT/top.txt"
+for n in 1 2 3 4; do go rules rules-top-$n $TOP $U/game.sym $U/game.sna random $n 4000 "$OUT/top$n.txt"; done
 for n in 1 2 3 4; do go rules rules-demo-$n $GAME $G/game.sym $G/game.sna random $n 3000; done
 for n in 1 2 3 4; do go rules rules-boss-$n $GAME $K/game.sym $K/game.sna random $n 4000 "$OUT/boss$n.txt"; done
 go rules boss-can-be-beaten $GAME $K/game.sym $K/game128.sna solve "$OUT/bosswin.txt"
@@ -101,9 +108,11 @@ sweeps() {
   sweep heights-48-slash         $C/game.sym $C/tap48.z80  --player 60 --key S
   sweep heights-48-scroll        $C/game.sym $C/tap48.z80  --player 700 --key P
   sweep heights-48-jump          $C/game.sym $C/tap48.z80  --player 700 --route 'QP*14 P*12 QO*14 O*12'
+  sweep heights-48-top           $C/game.sym $C/tap48.z80  --player 700 --player-y 8 --route 'P*1 QP*30'
   sweep heights-128-slash  $C/game.sym $C/tap128.z80 --player 60 --key S
   sweep heights-128-scroll $C/game.sym $C/tap128.z80 --player 700 --key P
   sweep heights-128-jump   $C/game.sym $C/tap128.z80 --player 700 --route 'QP*14 P*12 QO*14 O*12'
+  sweep heights-128-top    $C/game.sym $C/tap128.z80 --player 700 --player-y 8 --route 'P*1 QP*30'
 }
 sweeps &
 # The same games on screen, every frame.
@@ -115,6 +124,10 @@ for m in 48 128; do
   go shows game-over-$m $GAME $G/game.sym $G/tap$m.z80 --route "$OUT/lose.txt" --steps $(route lose)
   go shows new-game-after-losing-$m $GAME $G/game.sym $G/tap$m.z80 --route "$OUT/again.txt" --steps $(route again)
 done
+go shows over-the-top-48 $TOP $U/game.sym $U/game.sna --route "$OUT/top.txt" --steps $(route top)
+go shows over-the-top-128 $TOP $U/game.sym $U/game128.sna --route "$OUT/top.txt" --steps $(route top)
+for n in 1 2; do go shows random-top-48-$n $TOP $U/game.sym $U/game.sna --route "$OUT/top$n.txt" --steps 700; done
+for n in 3 4; do go shows random-top-128-$n $TOP $U/game.sym $U/game128.sna --route "$OUT/top$n.txt" --steps 700; done
 go shows snapshot-of-a-128k $GAME $G/game.sym $G/game128.sna --route "$OUT/route.txt" --steps 200
 go shows tzx-on-a-128k $GAME $G/game.sym $G/tzx128.z80 --route "$OUT/route.txt" --steps 200
 for n in 1 2; do go shows random-boss-48-$n $GAME $K/game.sym $K/game.sna --route "$OUT/boss$n.txt" --steps 900; done
@@ -152,6 +165,7 @@ sounds every-register-game $CAST $C/game.sym $C/tap128.z80 game "$OUT/lose.txt"
 for r in 0 7 13; do go expect 0 interrupts-row-$r $PY/python tools/verify_interrupts.py $B/game.sym $B/game.sna $r; done
 for i in 1 2 3 4; do
   go expect 0 interrupts-sprites-$i $PY/python tools/verify_interrupts.py $C/game.sym $C/game.sna sprites $i/4
+  go expect 0 interrupts-top-$i $PY/python tools/verify_interrupts.py $C/game.sym $C/game.sna sprites $i/4 top
   go expect 0 interrupts-music-$i $PY/python tools/verify_interrupts.py $C/game.sym $C/game.sna sprites $i/4 ay
 done
 go broken early 's/BEAM_WAIT   EQU 195/BEAM_WAIT EQU 15/'
@@ -164,6 +178,11 @@ go broken top-colours 's/COLOUR_DELAY EQU 2/COLOUR_DELAY EQU 0/' $G
 go broken move-width 's/BODY_RIGHT  EQU 17/BODY_RIGHT EQU 15/' $Z
 go broken move-jump 's/DB -6, -6, -5/DB -6, -6, -6/' $Z
 go broken move-ladder 's/    cpl\n    and IS_LADDER\n/    and IS_LADDER\n/' $Z
+go broken over-jump 's/(; rising\n)/$1    jr c, \$ + 3\n    xor a\n/' $U
+go broken over-land 's/jp m, \.keep_falling/jr c, .keep_falling/' $U
+go broken over-hit 's/ABOVE_TOP   EQU 80/ABOVE_TOP EQU 0/' $U
+go broken over-lines 's/    bit 0, e\n/    xor a\n/' $U
+go broken over-isr 's/    ld e, \(hl\)\n    inc hl\n    ld d, \(hl\)\n    inc hl\n    ld sp, hl/    inc hl\n    inc hl\n    ld sp, hl/'
 go broken hit-edge 's/jr z, .none  /ret z  /' $G
 go broken hit-left 's/    ld a, h\n    or a\n    jp m, \.starts_left[^\n]*/    jr c, .starts_left\n    ld a, h\n    or a/' $E
 go broken move-hazard 's/HAZARD_DAMAGE   EQU 2/HAZARD_DAMAGE EQU 1/' $Z
@@ -186,5 +205,5 @@ go broken show-score 's/TEXT_LEFT \+ 10/TEXT_LEFT + 9/' $G
 go broken isr 's/ld hl, 0\n    jr c, .on_screen/ld hl, 257\n    jr c, .on_screen/'
 go broken isr-data 's/    ld h, d\n    ld l, e\n.on_screen/.on_screen/'
 wait
-cat "$OUT"/heights-*[hlp] "$OUT/game-can-be-completed" "$OUT/game-can-be-fought-through" "$OUT/new-game-after-losing-on-level-2" $(ls "$OUT"/*-tape-* | grep -v result) "$OUT/game-over" "$OUT/mouse-made-level-can-be-completed" | sed 's/^/        /'
+cat "$OUT"/heights-*[hlp] "$OUT/game-can-be-completed" "$OUT/game-can-be-fought-through" "$OUT/new-game-after-losing-on-level-2" $(ls "$OUT"/*-tape-* | grep -v result) "$OUT/game-over" "$OUT/mouse-made-level-can-be-completed" "$OUT/over-the-top-and-under-a-ceiling" | sed 's/^/        /'
 ! grep -q WRONG "$OUT"/*.result

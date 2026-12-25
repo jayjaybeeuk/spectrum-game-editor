@@ -5,6 +5,7 @@
 ; facing right body, attack; then facing left body, attack.
 BODY_BOX    EQU 0
 ATTACK_BOX  EQU 4
+ABOVE_TOP   EQU 80              ; added to heights here, so that those above the top are not below 0
 
 update_combat:
     ld a, (game_state)
@@ -116,6 +117,7 @@ set_target:
     inc hl
     ld a, (hl)
     add a, (ix + E_Y)
+    add a, ABOVE_TOP
     ld (target_y), a
     inc hl
     ld a, (hl)
@@ -183,6 +185,7 @@ touches_target:
 .top:
     ld a, 0
     add a, (ix + E_Y)
+    add a, ABOVE_TOP
     ld hl, target_y
     sub (hl)
     jr c, .starts_above

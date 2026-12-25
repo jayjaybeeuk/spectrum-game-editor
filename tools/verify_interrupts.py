@@ -3,6 +3,7 @@ that the finished picture, and the sprite data it came from, never change.
 
 usage: verify_interrupts.py GAME.sym GAME.sna [ROW ...]      background rows, default 0 7 13
        verify_interrupts.py GAME.sym GAME.sna sprites I/N    every sprite instruction, part I of N
+Then "top" puts the player and weapon partly above the top of the screen.
 End with "ay" to run it as a 128K does."""
 import re
 import sys
@@ -28,6 +29,7 @@ class Tracer:
 def main():
     # As on a 128K, the interrupt sends registers to the sound chip.
     ay = sys.argv[-1] == "ay" and sys.argv.pop()
+    top = 2 if sys.argv[-1] == "top" and sys.argv.pop() else 0     # steps left before they are drawn there
     sym = read_symbols(sys.argv[1])
     sprites = sys.argv[3:4] == ["sprites"]
     rows = [] if sprites else [int(a) for a in sys.argv[3:]] or [0, 7, 13]
@@ -43,7 +45,7 @@ def main():
     to_main_loop(sim, sym)
     loops = 0
     # With sprites, go on until the weapon is out and both caches are full.
-    while r[PC] != sym["render"] or (sprites and not mem[sym["weapon"] + 5]):
+    while r[PC] != sym["render"] or (sprites and not mem[sym["weapon"] + 5]) or top:
         # step over the wait for an interrupt by hand
         pc = r[PC]
         if pc == sym["main_loop"]:
@@ -51,6 +53,9 @@ def main():
             loops += 1
             tracer.slash = sprites and loops > 2    # a key held as the level starts is ignored
             assert loops < 50, "the weapon never came out"
+            if top and mem[sym["weapon"] + 5]:      # neither moves during a swing. The next picture is already decided
+                mem[sym["player"] + 2], mem[sym["weapon"] + 2] = 256 - 9, 256 - 4
+                top -= 1
         else:
             sim.run(pc)
     start_r, start_m = list(r), list(mem)

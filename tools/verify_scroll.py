@@ -107,7 +107,7 @@ class Room:
         for _, _, sprite, sx, sy, facing, frame in sorted(drawn, key=lambda d: d[:2]):
             for y, row in enumerate(sprite.frames[frame]):
                 for px, p in enumerate(reversed(row) if facing else row):
-                    if p != "." and 0 <= sx + px < COLS * 8:
+                    if p != "." and 0 <= sx + px < COLS * 8 and sy + y >= 0:
                         bits[sy + y][sx + px] = p == "#"
         rows = []
         for y in range(ROWS * 8):
@@ -169,6 +169,7 @@ def main():
     p.add_argument("--key", default="", help="hold these keys: O, P, Q, A, S for space")
     p.add_argument("--route", help="a file of keys for each step, from verify_player.py, or QP*3 S*2 and so on")
     p.add_argument("--player", type=int, help="start with the player here")
+    p.add_argument("--player-y", type=int, help="and at this height, which can be below 0")
     p.add_argument("--floor", action="store_true", help="put every sprite as low as it can stand, the slowest case")
     p.add_argument("--enemy-y", type=int, help="put the enemies at this height, each one line lower than the last")
     p.add_argument("--reserve", type=int, default=0, help="fail unless this many T-states are left for sprites")
@@ -226,6 +227,8 @@ def main():
         for i in range(count - 2):
             e = sym["enemies"] + 16 * i
             poke(e, base + 60 + 50 * i), poke(e + 12, base + 2), poke(e + 14, base + 180)
+    if a.player_y is not None:
+        mem[sym["player"] + 2] = a.player_y & 255
     if a.floor:
         for i in range(count - 1):      # the player needs a row to stand on
             mem[sym["enemies"] + 16 * i + 2] = ROWS * 8 - (32 if i == count - 2 else 24)
@@ -243,7 +246,7 @@ def main():
             e = [mem[sym["enemies"] + 16 * i + n] for n in range(6)]
             which = mem[sym["enemies"] + 16 * i + 6] + 256 * mem[sym["enemies"] + 16 * i + 7]
             x = e[0] + 256 * e[1]
-            out.append((x - 65536 if x > 32767 else x, *e[2:], kinds.get(which)))
+            out.append((x - 65536 if x > 32767 else x, e[2] - 256 if e[2] > 127 else e[2], *e[3:], kinds.get(which)))
         gone = frozenset()
         now = [mem[i] for i in range(sym["MAP"], sym["MAP"] + ROWS * 256)] if changes else first_map
         if now != first_map:
