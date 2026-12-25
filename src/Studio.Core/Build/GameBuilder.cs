@@ -18,12 +18,12 @@ public sealed record BuildResult(bool Success, IReadOnlyList<string> Messages, s
 /// <summary>
 /// Compiles a project to .tap, .tzx and .sna. Each level becomes two packed blocks: its tiles, and its map
 /// with everything after it. Both are placed so that they unpack over themselves. A 48K loads them from tape
-/// when it needs them, and a 128K keeps them all in its other memory banks.
+/// when it needs them, and a 128K keeps them all in its other memory banks. A title picture is a block before them.
 /// </summary>
 public static class GameBuilder
 {
     private static readonly string[] EngineFiles =
-        ["main.asm", "sprites.asm", "player.asm", "combat.asm", "boss.asm", "game.asm", "screens.asm", "levels.asm", "sound.asm", "output.asm", "zx0.asm", "boot.asm"];
+        ["main.asm", "sprites.asm", "player.asm", "combat.asm", "boss.asm", "game.asm", "screens.asm", "levels.asm", "picture.asm", "sound.asm", "output.asm", "zx0.asm", "boot.asm"];
 
     private sealed record Block(string File, PackedData Packed, int Place, int Flag);
 
@@ -80,13 +80,16 @@ public static class GameBuilder
         messages.AddRange(sound.Messages);
         if (sound.Problem is { } silent) return Fail(silent);
 
+        var picture = project.TitlePicture is { } titlePicture ? PictureCompiler.Compile(titlePicture, sound) : null;
+        if (picture is not null) messages.Add(picture.Message);
         var banks = new BankPacker();
         var tuneSizes = sound.Tunes.Select(SoundCompiler.PackedSize).ToList();
         var blocks = levels.SelectMany(l => l.Blocks).ToList();
+        if (picture is not null) blocks.Insert(0, new("picture.zx0", picture.Packed, EngineFormat.PairsAddress, EngineFormat.PictureFlag));
         if (banks.Place(tuneSizes, BankPacker.MusicBanks) is not { } tunePlaces
             || banks.Place([.. blocks.Select(b => b.Packed.Bytes.Length)], BankPacker.LevelBanks) is not { } blockPlaces)
-            return Fail($"The levels and music need {blocks.Sum(b => b.Packed.Bytes.Length) + tuneSizes.Sum():N0} bytes, and do not fit in the 128K's {BankPacker.Space:N0} spare bytes. Use fewer or simpler levels.");
-        messages.Add($"128K memory for levels and music: {banks.Used:N0} of {BankPacker.Space:N0} bytes");
+            return Fail($"The levels, music and title picture need {blocks.Sum(b => b.Packed.Bytes.Length) + tuneSizes.Sum():N0} bytes, and do not fit in the 128K's {BankPacker.Space:N0} spare bytes. Use fewer or simpler levels.");
+        messages.Add($"128K memory for levels, music and title picture: {banks.Used:N0} of {BankPacker.Space:N0} bytes");
         var tunes = sound.Tunes.Select((t, i) => SoundCompiler.Pack(t, tunePlaces[i].Address)).ToList();
 
         var tool = Toolchain.FindAssembler(assembler);
@@ -106,6 +109,11 @@ public static class GameBuilder
             Bytes($"level{i + 1}a.bin", levels[i].Tiles);
             Bytes($"level{i + 1}b.bin", levels[i].Rest);
             foreach (var block in levels[i].Blocks) Bytes(block.File, block.Packed.Bytes);
+        }
+        if (picture is not null)
+        {
+            Bytes("picture.scr", project.TitlePicture!.Screen.ToArray());
+            Bytes("picture.zx0", picture.Packed.Bytes);
         }
         for (var i = 0; i < tunes.Count; i++) Bytes($"tune{i + 1}.bin", tunes[i]);
         foreach (var name in EngineFiles) Text(name, ReadEngineSource(name));
@@ -131,6 +139,7 @@ public static class GameBuilder
             tape.AddRange(TapeBlock.Code("sprites", packed, EngineFormat.PairsAddress));
         }
         tape.AddRange(TapeBlock.Code("game", Read("boot.bin"), EngineFormat.BootAddress));
+        if (picture is not null) tape.Add(new TapeBlock(EngineFormat.PictureFlag, picture.Packed.Bytes));
         foreach (var level in levels)
             tape.AddRange(level.Blocks.Select((b, i) => new TapeBlock((byte)b.Flag, b.Packed.Bytes, ThenStop: i == level.Blocks.Length - 1)));
         tape.AddRange(tunes.Select((t, i) => new TapeBlock((byte)(EngineFormat.TuneFlag + i + 1), t)));
@@ -160,10 +169,18 @@ public static class GameBuilder
                 Equ($"L{i + 1}_end", levels[i].Data.Here);
                 foreach (var (label, at) in levels[i].Data.Labels) Equ($"L{i + 1}_{label}", at);
             }
+            Equ("HAS_PICTURE", picture is null ? 0 : 1);
+            Equ("PICTURE_KEPT", picture is { FitsIn48K: true } ? 1 : 0);
+            Equ("PICTURE_MESSAGE", project.TitlePictureMessage ? 1 : 0);
+            Equ("PICTURE_START", project.TitlePicture is { } p ? p.Screen[0] | p.Screen[1] << 8 : 0);
             // flag on tape, bank, address there, length, and for levels where to put it before unpacking
-            text.Append("    MACRO LEVEL_TABLE\n");
-            foreach (var (b, place) in blocks.Zip(blockPlaces))
+            void Entry(Block b, BankPlace place) =>
                 text.Append($"        DB {b.Flag}, {place.Bank + EngineFormat.BankWithRom}\n        DW {place.Address}, {b.Packed.Bytes.Length}, {b.Place}\n");
+            var others = picture is null ? 0 : 1; // blocks before the levels'
+            text.Append("    MACRO PICTURE_TABLE\n");
+            for (var i = 0; i < others; i++) Entry(blocks[i], blockPlaces[i]);
+            text.Append("    ENDM\n    MACRO LEVEL_TABLE\n");
+            for (var i = others; i < blocks.Count; i++) Entry(blocks[i], blockPlaces[i]);
             text.Append("    ENDM\n    MACRO TUNE_TABLE\n");
             for (var i = 0; i < tunes.Count; i++)
                 text.Append($"        DB {EngineFormat.TuneFlag + i + 1}, {tunePlaces[i].Bank + EngineFormat.BankWithRom}\n        DW {tunePlaces[i].Address}, {tunes[i].Length}\n");

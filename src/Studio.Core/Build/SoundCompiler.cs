@@ -5,7 +5,8 @@ using Studio.Core.Model;
 namespace Studio.Core.Build;
 
 /// <param name="Tunes">Each different tune once. Levels refer to them by <see cref="SoundCompiler.Number"/>.</param>
-public sealed record CompiledSound(string Assembly, IReadOnlyList<Tune> Tunes, IReadOnlyList<string> Messages, string? Problem);
+/// <param name="Size">What the effects and the 48K's title tune take of <see cref="EngineFormat.SoundSpace"/>.</param>
+public sealed record CompiledSound(string Assembly, IReadOnlyList<Tune> Tunes, IReadOnlyList<string> Messages, string? Problem, int Size = 0);
 
 /// <summary>Two notes at once and perhaps a drum, for the 48K's beeper. A note of 0 is a rest.</summary>
 public readonly record struct BeeperRow(int High, int Low, int Frames, bool Drum);
@@ -78,7 +79,7 @@ public static class SoundCompiler
         text.Append($"BEEPER_ROWS EQU {rows.Rows.Count}\n    MACRO SOUND_TABLES\n@{data.ToString().TrimEnd('\n').Replace("\neffect_", "\n@effect_").Replace("\nnote_", "\n@note_").Replace("\nbeeper_", "\n@beeper_")}\n    ENDM\n");
         messages.Add($"Effects and 48K music: {bytesUsed:N0} of {EngineFormat.SoundSpace:N0} bytes");
         var problem = bytesUsed > EngineFormat.SoundSpace ? "The sound effects do not fit in memory. Use fewer steps." : null;
-        return new(text.ToString(), tunes, messages, problem);
+        return new(text.ToString(), tunes, messages, problem, bytesUsed);
     }
 
     /// <summary>How the engine knows a tune. 0 is silence.</summary>

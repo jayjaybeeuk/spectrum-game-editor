@@ -42,6 +42,10 @@ public class LoadingTests
     [InlineData("tunes/0/data", "null")]
     [InlineData("tunes/0/data", "\"not base 64\"")]
     [InlineData("titleTune/data", "null")]
+    [InlineData("titlePicture", "{}")]
+    [InlineData("titlePicture", "{\"data\": \"not base 64\"}")]
+    [InlineData("titlePicture", "{\"data\": \"AAAA\"}")]
+    [InlineData("titlePicture", "{\"data\": \"Y2AYBaNgFIxUAAA=\"}")] // too short
     [InlineData("effects/Jump", "null")]
     [InlineData("sprites/0", "null")]
     [InlineData("sprites/0/role", "null")]

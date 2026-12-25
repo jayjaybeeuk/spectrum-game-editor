@@ -189,6 +189,24 @@ show_name:
     IF HAS_PLAYER
 ; ---------------------------------------------------------------------------
 show_title:
+    IF HAS_PICTURE
+        call restore_picture
+        jr c, .no_picture
+        IF PICTURE_MESSAGE
+            ld hl, ATTRS + MESSAGE_ROW * 32 + 6
+            ld b, 20
+            call clear_colours
+            ld hl, start_text
+            TEXT_AT MESSAGE_ROW, 6
+            ld b, 20
+            call print
+        ELSE
+            xor a
+            ld (picture_there), a   ; it is about to be drawn over
+        ENDIF
+        jr .release
+.no_picture:
+    ENDIF
     call show_name
     ld hl, start_text
     TEXT_AT 12, 6
@@ -229,9 +247,11 @@ show_title:
     jr c, .wait
     jp go_quiet
 
+MESSAGE_ROW EQU 23              ; over a title picture
 start_text: DB "PRESS SPACE TO START"
 keys_text:  DB "O P WALK     Q JUMP     "
             DB "A CROUCH     SPACE SLASH"
     ENDIF
+    INCLUDE "picture.asm"
 extra_code_end:
     ASSERT extra_code_end <= SOUND_DATA

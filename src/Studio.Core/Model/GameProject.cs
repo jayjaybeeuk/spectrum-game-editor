@@ -8,7 +8,7 @@ public sealed class GameProject
 {
     public const int MaxTiles = 256;
     public const int MaxLevels = 16;
-    private const int CurrentVersion = 7;
+    private const int CurrentVersion = 8;
 
     public string Name { get; set; } = "Untitled";
     public List<Tile> Tiles { get; } = [];
@@ -17,6 +17,10 @@ public sealed class GameProject
     public List<Sprite> Sprites { get; } = [];
     public List<Block> Blocks { get; } = [];
     public Tune? TitleTune { get; set; }
+    /// <summary>Fills the title screen, in place of the game's name and the keys.</summary>
+    public Picture? TitlePicture { get; set; }
+    /// <summary>Print "PRESS SPACE TO START" along the bottom of the title picture.</summary>
+    public bool TitlePictureMessage { get; set; } = true;
     /// <summary>The steps of each effect. One with no steps is silent.</summary>
     public Dictionary<SoundEvent, List<SoundStep>> Effects { get; } = Enum.GetValues<SoundEvent>().ToDictionary(e => e, _ => new List<SoundStep>());
 
@@ -38,10 +42,11 @@ public sealed class GameProject
     private sealed record TuneFile(string Name, int Loop, string Data); // register values, deflated
     // Version 1 had no sprites. Version 2 had no blocks, start or enemies.
     // Version 3 had no pickups or enemy behaviour. Version 4 had no sound. Version 5 had one level, kept in the project itself.
-    // Version 6 had no bosses.
+    // Version 6 had no bosses. Version 7 had no title picture.
+    private sealed record PictureFile(string Data, bool StartMessage = true); // a .scr file, deflated
     private sealed record LevelFile(string Name, int[]? Start, EnemyFile[]? Enemies, int? Tune, string[]? Map); // Tune counts from 0
     private sealed record ProjectFile(int Version, string Name, TileFile[] Tiles, SpriteFile[]? Sprites,
-        BlockFile[]? Blocks, Dictionary<string, string>? Effects, TuneFile? TitleTune, TuneFile[]? Tunes, LevelFile[]? Levels,
+        BlockFile[]? Blocks, Dictionary<string, string>? Effects, TuneFile? TitleTune, TuneFile[]? Tunes, LevelFile[]? Levels, PictureFile? TitlePicture = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? Map = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int[]? Start = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EnemyFile[]? Enemies = null,
@@ -79,7 +84,8 @@ public sealed class GameProject
         return JsonSerializer.Serialize(new ProjectFile(CurrentVersion, Name, tiles.ToArray(), sprites.ToArray(),
             Blocks.Select(b => new BlockFile(b.Name, b.Tiles.Select(t => (int)t).ToArray())).ToArray(),
             Effects.Where(e => e.Value.Count > 0).ToDictionary(e => e.Key.ToString(), e => string.Join(' ', e.Value)),
-            ToFile(TitleTune), tunes.Select(t => ToFile(t)!).ToArray(), levels.ToArray()), Json);
+            ToFile(TitleTune), tunes.Select(t => ToFile(t)!).ToArray(), levels.ToArray(),
+            TitlePicture is { } picture ? new PictureFile(picture.Stored ??= Deflate(picture.Screen), TitlePictureMessage) : null), Json);
     }
 
     public static GameProject FromJson(string json)
@@ -118,35 +124,44 @@ public sealed class GameProject
         if (project.Effects.Values.Any(e => e.Count > SoundStep.MaxSteps))
             throw new InvalidDataException($"A sound effect can have at most {SoundStep.MaxSteps} steps.");
         project.TitleTune = FromFile(file.TitleTune);
+        if (file.TitlePicture is { } picture)
+        {
+            const string what = "The title picture";
+            project.TitlePicture = new Picture(Inflate(Need(picture.Data, what), Picture.Size, what)) { Stored = picture.Data };
+            project.TitlePictureMessage = picture.StartMessage;
+        }
         return project;
     }
 
-    private static TuneFile? ToFile(Tune? tune)
-    {
-        if (tune is null) return null;
-        if (tune.Stored is null)
-        {
-            using var packed = new MemoryStream();
-            using (var deflate = new System.IO.Compression.DeflateStream(packed, System.IO.Compression.CompressionLevel.SmallestSize))
-                deflate.Write(tune.Registers);
-            tune.Stored = Convert.ToBase64String(packed.ToArray());
-        }
-        return new TuneFile(tune.Name, tune.LoopFrame, tune.Stored);
-    }
+    private static TuneFile? ToFile(Tune? tune) =>
+        tune is null ? null : new TuneFile(tune.Name, tune.LoopFrame, tune.Stored ??= Deflate(tune.Registers));
 
     private static Tune? FromFile(TuneFile? file)
     {
         if (file is null) return null;
+        var what = $"The tune '{file.Name}'";
+        return new Tune(file.Name ?? "", Inflate(Need(file.Data, what), Tune.MaxFrames * Tune.RegisterCount, what), file.Loop) { Stored = file.Data };
+    }
+
+    private static string Deflate(ReadOnlySpan<byte> data)
+    {
+        using var packed = new MemoryStream();
+        using (var deflate = new System.IO.Compression.DeflateStream(packed, System.IO.Compression.CompressionLevel.SmallestSize))
+            deflate.Write(data);
+        return Convert.ToBase64String(packed.ToArray());
+    }
+
+    /// <summary>Reads one byte more than there should be at most, whatever the file claims, so that too many can be noticed.</summary>
+    private static byte[] Inflate(string text, int most, string what)
+    {
         try
         {
-            using var deflate = new System.IO.Compression.DeflateStream(new MemoryStream(Convert.FromBase64String(Need(file.Data, $"The music of '{file.Name}'"))),
+            using var deflate = new System.IO.Compression.DeflateStream(new MemoryStream(Convert.FromBase64String(text)),
                 System.IO.Compression.CompressionMode.Decompress);
-            // Read no more than a tune can hold, whatever the file claims.
-            var registers = new byte[Tune.MaxFrames * Tune.RegisterCount + 1];
-            var length = deflate.ReadAtLeast(registers, registers.Length, throwOnEndOfStream: false);
-            return new Tune(file.Name ?? "", registers[..length], file.Loop) { Stored = file.Data };
+            var data = new byte[most + 1];
+            return data[..deflate.ReadAtLeast(data, data.Length, throwOnEndOfStream: false)];
         }
-        catch (FormatException) { throw new InvalidDataException($"The tune '{file.Name}' is damaged."); }
+        catch (FormatException) { throw new InvalidDataException($"{what} is damaged."); }
     }
 
     private static void ReadBlocks(GameProject project, BlockFile[]? blocks)

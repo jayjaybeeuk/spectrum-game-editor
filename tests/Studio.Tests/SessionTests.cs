@@ -63,6 +63,11 @@ public class SessionTests
         session.Edit(() => session.Level.Map[9, 1] = 3, Parts.Map);
         Assert.NotSame(compiled, session.Compiled);
         Assert.Equal(sound, session.Version(Parts.Sound));
+        (compiled, problems) = (session.Compiled, session.Problems);
+        session.Edit(() => session.Project.TitlePicture = new Picture(new byte[Picture.Size]), Parts.Picture);
+        Assert.Same(compiled, session.Compiled);
+        Assert.Same(problems, session.Problems);
+        Assert.Equal(sound, session.Version(Parts.Sound));
     }
 
     /// <summary>After every kind of edit, the shortcuts have to give what starting again from the project does.</summary>
