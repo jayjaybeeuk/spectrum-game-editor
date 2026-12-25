@@ -1,7 +1,7 @@
-# Builds the Windows and macOS apps, tries each on a second machine, then puts them in a draft GitHub release.
+# Builds the Windows and macOS apps, tries each on a second machine, then publishes them as a GitHub release.
 # Each merge into main gets the next version, 0.8.1 after 0.8.0, and a tag for it.
 # For a bigger step, push the tag yourself: git tag v0.9 && git push origin v0.9. Later merges carry on from there.
-# Nobody else sees a draft until you publish it.
+# If any build or try-out fails, nothing is published.
 # By hand, or for a pull request that changes the packaging, it does everything but the tag and the release.
 name: Release
 on:
@@ -91,7 +91,7 @@ jobs:
           mv downloaded/SpectrumStudio-win-x64 SpectrumStudio
           zip -qr "files/SpectrumStudio-$TAG-windows.zip" SpectrumStudio
           (cd files && sha256sum *.zip | tee SHA256SUMS.txt)
-      - name: Draft the release
+      - name: Publish the release
         run: |
           cat > notes.md <<NOTES
           | For | Download |
@@ -104,8 +104,12 @@ jobs:
           you have to confirm it, and that file says how. Nothing else needs installing.
           NOTES
           case "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || true)" in
-            "") gh release create "$TAG" files/* --verify-tag --draft --title "Spectrum Studio ${TAG#v}" --notes-file notes.md --generate-notes $([[ "$TAG" == *-* ]] && echo --prerelease) ;;
-            true) gh release upload "$TAG" files/* --clobber ;;   # this job was run again
+            "") gh release create "$TAG" files/* --verify-tag --title "Spectrum Studio ${TAG#v}" --notes-file notes.md --generate-notes $([[ "$TAG" == *-* ]] && echo --prerelease) ;;
+            true) gh release upload "$TAG" files/* --clobber      # a draft left by a run that stopped halfway
+                  gh release edit "$TAG" --draft=false ;;
             *) echo "::error::$TAG is already published, so its files were left alone. Use a new version."; exit 1 ;;
           esac
+          # The last to finish is not always the newest, when two merges are close together
+          NEWEST=$(gh release list --exclude-drafts --exclude-pre-releases --limit 100 --json tagName --jq '.[].tagName' | sort -V | tail -1)
+          [ -z "$NEWEST" ] || gh release edit "$NEWEST" --latest
           gh release view "$TAG" --json url --jq .url | tee -a "$GITHUB_STEP_SUMMARY"
