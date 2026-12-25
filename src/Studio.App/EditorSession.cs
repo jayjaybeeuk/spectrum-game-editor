@@ -376,6 +376,29 @@ public sealed class EditorSession
         (SelectedSprite, SelectedFrame) = (Project.Sprites.Count - 1, 0);
     });
 
+    /// <summary>Added at the end, so that enemies already placed keep their sprites.</summary>
+    public void DuplicateSprite()
+    {
+        if (Sprite is not { } sprite) return;
+        EditSprites(() =>
+        {
+            var copy = sprite.Copy();
+            if ($"{sprite.Name} copy" is { Length: <= Sprite.MaxNameLength } name) copy.Name = name;
+            Project.Sprites.Add(copy);
+            SelectedSprite = Project.Sprites.Count - 1;
+        });
+    }
+
+    public void FlipFrame(bool upsideDown) => ReplaceFrame(f => f.Flipped(upsideDown));
+
+    public void ShiftFrame(int right, int down) => ReplaceFrame(f => f.Shifted(right, down));
+
+    private void ReplaceFrame(Func<SpriteFrame, SpriteFrame> change)
+    {
+        if (Sprite is not { } sprite || Frame is not { } frame || change(frame) is not { } changed || changed.SameAs(frame)) return;
+        EditSprites(() => sprite.Frames[SelectedFrame] = changed);
+    }
+
     /// <summary>Also removes the enemies that use the sprite, from every level.</summary>
     public void DeleteSprite()
     {

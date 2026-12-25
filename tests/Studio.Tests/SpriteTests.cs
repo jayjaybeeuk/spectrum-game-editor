@@ -98,6 +98,76 @@ public class SpriteTests
     }
 
     [Fact]
+    public void Flipping_a_frame_takes_its_boxes_along()
+    {
+        var frame = new SpriteFrame(24, 8) { [0, 1] = SpritePixel.Ink, [5, 7] = SpritePixel.Paper, Hurtbox = new Box(2, 1, 6, 3) };
+        var across = frame.Flipped(upsideDown: false);
+        Assert.Equal((SpritePixel.Ink, SpritePixel.Paper), (across[23, 1], across[18, 7]));
+        Assert.Equal((new Box(16, 1, 6, 3), null), (across.Hurtbox, across.Hitbox));
+        var over = frame.Flipped(upsideDown: true);
+        Assert.Equal((SpritePixel.Ink, SpritePixel.Paper), (over[0, 6], over[5, 0]));
+        Assert.Equal(new Box(2, 4, 6, 3), over.Hurtbox);
+        Assert.False(across.SameAs(frame));
+        Assert.True(across.Flipped(upsideDown: false).SameAs(frame));
+        Assert.True(over.Flipped(upsideDown: true).SameAs(frame));
+    }
+
+    [Fact]
+    public void Shifting_a_frame_wraps_its_pixels_and_keeps_its_boxes_inside()
+    {
+        var frame = new SpriteFrame(16, 24) { [0, 0] = SpritePixel.Ink, [15, 23] = SpritePixel.Paper, Hurtbox = new Box(0, 0, 4, 4), Hitbox = new Box(3, 5, 2, 2) };
+        var moved = frame.Shifted(-1, -1);
+        Assert.Equal((SpritePixel.Ink, SpritePixel.Paper), (moved[15, 23], moved[14, 22]));
+        Assert.Equal((new Box(0, 0, 4, 4), new Box(2, 4, 2, 2)), (moved.Hurtbox, moved.Hitbox));
+        var back = moved.Shifted(1, 1);
+        Assert.Equal((SpritePixel.Ink, SpritePixel.Paper), (back[0, 0], back[15, 23]));
+        Assert.Equal(new Box(12, 20, 4, 4), frame.Shifted(16, 24).Hurtbox);
+    }
+
+    [Fact]
+    public void A_duplicate_sprite_is_the_same_but_separate()
+    {
+        var session = new EditorSession(DemoProject.Create());
+        for (var i = 0; i < DemoProject.Create().Sprites.Count; i++)
+        {
+            session.SelectSprite(i);
+            var (original, enemies) = (session.Sprite!, session.Level.Enemies.ToList());
+            var before = new GameProject { Sprites = { original } }.ToJson();
+            session.DuplicateSprite();
+            var copy = session.Sprite!;
+            Assert.Same(session.Project.Sprites[^1], copy);
+            Assert.Equal(original.Name + " copy", copy.Name);
+            copy.Name = original.Name;
+            Assert.Equal(before, new GameProject { Sprites = { copy } }.ToJson());
+
+            copy.Frames[0][0, 0] = copy.Frames[0][0, 0] == SpritePixel.Ink ? SpritePixel.Clear : SpritePixel.Ink;
+            copy.Animations[0].Steps.Clear();
+            Assert.Equal(before, new GameProject { Sprites = { original } }.ToJson());
+            Assert.Equal(enemies, session.Level.Enemies);
+        }
+    }
+
+    [Fact]
+    public void A_duplicate_keeps_a_name_too_long_to_add_to()
+    {
+        var session = new EditorSession(DemoProject.Create());
+        var name = session.Sprite!.Name = new string('x', Sprite.MaxNameLength - 2);
+        session.DuplicateSprite();
+        Assert.Equal(name, session.Sprite.Name);
+    }
+
+    [Fact]
+    public void Moving_an_empty_frame_changes_nothing()
+    {
+        var session = new EditorSession(DemoProject.Create());
+        session.AddFrame(copySelected: false);
+        session.Save(Path.GetTempFileName());
+        session.ShiftFrame(1, 0);
+        session.FlipFrame(upsideDown: false);
+        Assert.False(session.IsDirty);
+    }
+
+    [Fact]
     public void Preview_holds_each_step_for_its_duration()
     {
         var animation = new SpriteAnimation { Steps = { new AnimationStep(3, 2), new AnimationStep(5, 1) } };

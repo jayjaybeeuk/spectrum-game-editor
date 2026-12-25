@@ -25,9 +25,11 @@ public partial class SpriteView : UserControl
             menu.Items.Add(item);
         }
         AddSprite.Flyout = menu;
+        CopySprite.Click += (_, _) => Session?.DuplicateSprite();
         DeleteSprite.Click += (_, _) => Session?.DeleteSprite();
         SpriteList.SelectionChanged += (_, _) => { if (!_refreshing && SpriteList.SelectedIndex >= 0) Session?.SelectSprite(SpriteList.SelectedIndex); };
 
+        SpriteName.MaxLength = Sprite.MaxNameLength;
         SpriteName.TextChanged += (_, _) => Change(s => s.Name != SpriteName.Text, s => s.Name = SpriteName.Text ?? "");
         OutlineBox.IsCheckedChanged += (_, _) => Change(s => s.Outline != OutlineBox.IsChecked, s => s.Outline = OutlineBox.IsChecked == true);
         OffsetX.ValueChanged += (_, _) => Change(s => s.OffsetX != (int)(OffsetX.Value ?? 0), s => s.OffsetX = (int)(OffsetX.Value ?? 0));
@@ -54,6 +56,11 @@ public partial class SpriteView : UserControl
                  })
             button.IsCheckedChanged += (_, _) => { if (button.IsChecked == true) FrameEditor.Tool = tool; };
         PreviousBox.IsCheckedChanged += (_, _) => FrameEditor.ShowPrevious = PreviousBox.IsChecked == true;
+
+        FlipAcross.Click += (_, _) => Session?.FlipFrame(upsideDown: false);
+        FlipOver.Click += (_, _) => Session?.FlipFrame(upsideDown: true);
+        foreach (var (button, right, down) in new[] { (ShiftLeft, -1, 0), (ShiftRight, 1, 0), (ShiftUp, 0, -1), (ShiftDown, 0, 1) })
+            button.Click += (_, _) => Session?.ShiftFrame(right, down);
 
         AddFrame.Click += (_, _) => Session?.AddFrame(copySelected: false);
         CopyFrame.Click += (_, _) => Session?.AddFrame(copySelected: true);
@@ -95,7 +102,7 @@ public partial class SpriteView : UserControl
         SpriteList.SelectedIndex = names.Count == 0 ? -1 : session.SelectedSprite;
 
         var sprite = session.Sprite;
-        Details.IsVisible = Editor.IsVisible = DeleteSprite.IsEnabled = sprite is not null;
+        Details.IsVisible = Editor.IsVisible = CopySprite.IsEnabled = DeleteSprite.IsEnabled = sprite is not null;
         EmptyText.IsVisible = sprite is null;
         if (sprite is not null)
         {

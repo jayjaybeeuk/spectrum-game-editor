@@ -373,6 +373,38 @@ public class EditorTests
     });
 
     [Fact]
+    public Task Buttons_flip_and_move_a_frame_and_duplicate_a_sprite() => OnWindow(window =>
+    {
+        var view = OpenSprites(window);
+        var session = window.Session;
+        var before = session.Project.ToJson();
+        void Click(string name)
+        {
+            var button = view.FindControl<Button>(name)!;
+            Drag(window, button, new Point(8, 8), new Point(8, 8));
+            Dispatcher.UIThread.RunJobs();
+        }
+        Click("CopySprite");
+        Assert.Equal(session.Project.Sprites.Count - 1, view.FindControl<ListBox>("SpriteList")!.SelectedIndex);
+        Screenshot(window, "duplicate.png");
+        foreach (var (name, expected) in new (string, Func<SpriteFrame, SpriteFrame>)[]
+                 {
+                     ("FlipAcross", f => f.Flipped(false)), ("FlipOver", f => f.Flipped(true)),
+                     ("ShiftLeft", f => f.Shifted(-1, 0)), ("ShiftRight", f => f.Shifted(1, 0)),
+                     ("ShiftUp", f => f.Shifted(0, -1)), ("ShiftDown", f => f.Shifted(0, 1)),
+                 })
+        {
+            var frame = session.Frame!;
+            Click(name);
+            Assert.False(session.Frame!.SameAs(frame), name);
+            Assert.True(session.Frame.SameAs(expected(frame)), name);
+        }
+        for (var i = 0; i < 7; i++) session.Undo(); // one step each
+        Assert.Equal(before, session.Project.ToJson());
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public Task The_sprite_tab_follows_the_project() => OnWindow(window =>
     {
         var view = OpenSprites(window);
