@@ -408,6 +408,47 @@ start_level:
     ENDIF
     jp build_display_list
 
+; ---------------------------------------------------------------------------
+; Leaves out the lines above the top. Only for sprites from the cache, 3 or 4 bytes wide.
+; E = first line, below 0. D = height, B = width, C = column and IY = pending record, as above.
+; Changes them, with B choosing one of the routines for clipped sprites. Keeps A.
+clip_top:
+    push af
+    ld a, d
+    add a, e
+    ld d, a                     ; lines left to draw
+    xor a
+    sub e
+    ld e, a                     ; lines to leave out
+    add a, a
+    add a, e
+    bit 2, b
+    jr z, .three
+    add a, e
+.three:
+    add a, a                    ; a mask and pixels for each byte
+    sub 2
+    add a, (iy + 5)
+    ld (iy + 5), a
+    jr nc, .same_page
+    inc (iy + 6)
+.same_page:
+    bit 0, e
+    ld e, 0
+    jr z, .rightwards
+    ld a, c                     ; start from the other end of the line
+    add a, b
+    dec a
+    ld c, a
+    inc b
+    inc b
+.rightwards:
+    inc b
+    inc b
+    pop af
+    ret
+
+; ---------------------------------------------------------------------------
     IF ENEMY_COUNT
 ; IX = enemy, IY = its slot
 hit_enemy:

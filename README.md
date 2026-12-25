@@ -115,6 +115,9 @@ From the command line: `studio build PROJECT.json [FOLDER] [FIRST LEVEL]`.
   to jump over and crouch under. A sword knocks them away. Below half its health it attacks more often.
 - Ladders and ropes need a clear column each side, and cannot be in the first or last column.
 - A standing jump rises 42 pixels, just over five tiles.
+- The top of the map stops nothing: a jump goes over it and comes back down, and only a solid tile stops it early.
+  A player who lands on something in the top three rows stands partly or wholly out of sight, so give a level a ceiling
+  with no gaps if nobody should walk along the top of it. Climbing still stops at the top, and enemies stay below it.
 - "Level checks" lists mistakes such as a missing exit. It cannot tell whether a level can be finished, but
   `tools/verify_player.py PROJECT.json GAME.sym GAME.sna solve` can: it searches for a route
   through every level and plays it. Use `fight` instead of `solve` to fight on the way, `lose` to check the game over,

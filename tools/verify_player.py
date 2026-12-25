@@ -6,6 +6,7 @@ usage: verify_player.py PROJECT.json GAME.sym GAME.sna random SEED STEPS [KEYS.t
        verify_player.py PROJECT.json GAME.sym GAME.sna fight [KEYS.txt]   the same, fighting on the way
        verify_player.py PROJECT.json GAME.sym GAME.sna lose [KEYS.txt]    walk right until the game is over
        verify_player.py PROJECT.json GAME.sym GAME.sna edge [KEYS.txt]    beat an enemy at the level's left edge
+       verify_player.py PROJECT.json GAME.sym GAME.sna top [KEYS.txt]     jump over the top, then under a ceiling, then solve
        verify_player.py PROJECT.json GAME.sym GAME.sna again [KEYS.txt]   lose on the second level, then start a new game"""
 import os
 import random
@@ -16,9 +17,10 @@ from skoolkit.simutils import PC, SP, T, from_snapshot
 from skoolkit.snapshot import Snapshot
 
 from zx import NEXT_LEVEL, Machine, Tape, read_symbols, to_main_loop, word
-from player_model import AIR, COMPLETE, DOWN, GAME_OVER, L, PAUSE, PLAYING, R, SLASH, SLASHING, UP, Level
+from player_model import AIR, BODY, COMPLETE, DOWN, GAME_OVER, GROUND, L, PAUSE, PLAYING, R, SLASH, SLASHING, SOLID, UP, Level
 
 SLOT = 10
+RISE = 42       # how far a jump goes up when nothing is in the way
 EDGE = 12       # a sword held to the left from here starts outside the level
 
 
@@ -61,7 +63,7 @@ class Engine:
     def state(self):
         b, mode = self.byte, self.byte("player_mode")
         doing = b("game_state")
-        out = {"level": b("level_here"), "sound": b("sound_due"), "x": self.word("player"), "y": b("player", 2), "facing": b("player", 3), "doing": doing, "camera": self.word("camera_x"),
+        out = {"level": b("level_here"), "sound": b("sound_due"), "x": self.word("player"), "y": (b("player", 2) + 128) % 256 - 128, "facing": b("player", 3), "doing": doing, "camera": self.word("camera_x"),
                "health": b("health"), "armour": b("armour"), "power": b("weapon_power"), "safe": b("player_safe"), "lives": b("lives"),
                "score": sum(int(f"{b('score', i):02x}") * 100 ** i for i in range(3)) * 10}
         if doing == PLAYING:
@@ -136,6 +138,27 @@ def main():
             beaten = s.x <= EDGE and "beaten" in s.status
         if not beaten or s.lives < 3:
             sys.exit("FAIL no enemy can be beaten at the left edge")
+    elif what == "top":
+        s, keys, wanted = level.step(level.start, 0), [0], COMPLETE
+        def jump(s):
+            heights, start = [], s.y
+            while not heights or s.mode != GROUND and len(heights) < 99:
+                s = level.step(s, UP)
+                keys.append(UP)
+                heights.append(s.y)
+            keys.append(0)
+            return level.step(s, 0), start - min(heights), s.y == start
+        s, rose, landed = jump(s)
+        if s.y - rose >= 0 or rose != RISE or not landed:
+            sys.exit(f"FAIL a jump under an open top rose {rose} pixels from height {s.y}, should be {RISE}")
+        while not all(level.at(s, s.x + dx, 0) & SOLID for dx in BODY):
+            s = level.step(s, R)
+            keys.append(R)
+        s, rose, landed = jump(s)
+        if s.y - rose != 8 or not landed:
+            sys.exit(f"FAIL a jump under a ceiling in the top row rose {rose} pixels from height {s.y}")
+        keys += level.solve(s) or sys.exit("FAIL the exit cannot be reached")
+        keys += [0] * PAUSE
     elif what == "again":
         keys, s = level.fight_through()
         keys += [0] * PAUSE + [SLASH]

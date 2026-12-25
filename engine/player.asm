@@ -3,7 +3,8 @@
 ;
 ; The player is 24x24 but collides as a 12-pixel-wide body, 6 pixels in from each
 ; side. E_Y + 24 is the line just below the feet, so standing on map row r means
-; E_Y + 24 = r * 8. tools/player_model.py describes the same rules in Python and
+; E_Y + 24 = r * 8. Nothing stops a jump at the top of the map, so E_Y can be below 0,
+; as a signed byte. tools/player_model.py describes the same rules in Python and
 ; tools/verify_player.py checks that the two agree.
 
 ON_GROUND   EQU 0
@@ -72,7 +73,7 @@ read_keys:
     ret
 
 ; ---------------------------------------------------------------------------
-; Behaviour of the tile at HL = x, A = y in pixels. Rows below the map are empty.
+; Behaviour of the tile at HL = x, A = y in pixels. Lines above and below the map are empty.
 ; Keeps BC and DE.
 cell_flags:
     cp WIN_ROWS * 8
@@ -329,10 +330,6 @@ update_player:
     jp p, .falling
 
     add a, (ix + E_Y)           ; rising
-    jr c, .below_top            ; carry means it did not pass line 0
-    xor a
-    jr .hit_head
-.below_top:
     ld b, a
     ld c, BODY_LEFT
     call player_flags
@@ -353,7 +350,6 @@ update_player:
     ld a, b
     or 7
     inc a
-.hit_head:
     ld b, a
     ld a, FALL
     ld (arc_position), a
@@ -372,8 +368,8 @@ update_player:
     ld h, a                     ; and after
     and 0xF8
     ld b, a                     ; the last tile edge passed
-    cp l
-    jr c, .keep_falling
+    sub l
+    jp m, .keep_falling         ; by sign: feet can be above line 0
     push hl
     call supported
     pop hl
@@ -389,8 +385,9 @@ update_player:
     ld a, h
     sub HEIGHT
     ld (ix + E_Y), a
-    cp WIN_ROWS * 8 - HEIGHT + 1
-    jp nc, .fell
+    sub WIN_ROWS * 8 - HEIGHT + 1
+    cp 128 - (WIN_ROWS * 8 - HEIGHT + 1)
+    jp c, .fell                 ; from there to 127, as more is above the top
     ld hl, player_jump
     ; fall through
 
@@ -511,7 +508,7 @@ update_player:
     jr z, .at_top
     ld a, (ix + E_Y)
     sub 2
-    jp c, .touch
+    jp m, .touch                ; climbing, unlike jumping, stops at the top
     ld b, a
     ld c, BODY_MIDDLE
     call player_flags

@@ -10,7 +10,7 @@
 ;   DW resume_rows, next row                                 after each row
 
 E_X         EQU 0               ; world position, always even
-E_Y         EQU 2
+E_Y         EQU 2               ; signed: the player, and so the weapon, can be above the top
 E_FACING    EQU 3               ; 0 = right, 1 = left
 E_FRAME     EQU 4
 E_KIND      EQU 5               ; 0 = hidden, 1 = cached, 2 = stored pre-shifted
@@ -56,7 +56,8 @@ resume_rows:
 
 ; Draws lines of (mask, pixels) pairs, alternately rightwards and leftwards.
 ; B = lines before the next character row, C = lines after that.
-    MACRO DRAW width
+; begin_r and begin_l name the two places a sprite can begin, for those with lines left out.
+    MACRO DRAW width, begin_r, begin_l
         pop hl
         pop de
         pop bc
@@ -64,7 +65,7 @@ resume_rows:
         ex de, hl
         ld sp, hl
         ex de, hl
-.right:
+begin_r:
         DUP width - 1
             pop de
             ld a, (hl)
@@ -81,7 +82,7 @@ resume_rows:
         inc h
         dec b
         jr z, .row_then_left
-.left:
+begin_l:
         DUP width - 1
             pop de
             ld a, (hl)
@@ -96,20 +97,20 @@ resume_rows:
         or d
         ld (hl), a
         inc h
-        djnz .right
+        djnz begin_r
         NEXT_ROW
-        jr c, .right
+        jr c, begin_r
         ld a, h
         sub 8
         ld h, a
-        jp .right
+        jp begin_r
 .row_then_left:
         NEXT_ROW
-        jr c, .left
+        jr c, begin_l
         ld a, h
         sub 8
         ld h, a
-        jp .left
+        jp begin_l
     ENDM
 
 ; Set B and C for the next character row and move L down. Carry = next screen third.
@@ -130,15 +131,46 @@ resume_rows:
     ENDM
 
 draw_1:
-    DRAW 1
+    DRAW 1, draw_1_right, draw_1_left
 draw_2:
-    DRAW 2
+    DRAW 2, draw_2_right, draw_2_left
 draw_3:
-    DRAW 3
+    DRAW 3, draw_3_right, draw_3_left
 draw_4:
-    DRAW 4
+    DRAW 4, draw_4_right, draw_4_left
+
+; The player and weapon with some lines above the top. The first line drawn can be one that
+; goes leftwards. The list has the address of the pair before it, which an interrupt needs in DE.
+clip_3_right:
+    ld ix, draw_3_right
+    jr clipped
+clip_4_right:
+    ld ix, draw_4_right
+    jr clipped
+clip_3_left:
+    ld ix, draw_3_left
+    jr clipped
+clip_4_left:
+    ld ix, draw_4_left
+clipped:
+    pop iy
+    pop hl
+    pop bc
+    ld (list_ptr), sp
+    ld e, (hl)
+    inc hl
+    ld d, (hl)
+    inc hl
+    ld sp, hl
+    ld a, iyh
+    ld h, a
+    ld a, iyl
+    ld l, a
+    jp (ix)
+
 draw_routines:
     DW draw_1, draw_2, draw_3, draw_4
+    DW clip_3_right, clip_4_right, clip_3_left, clip_4_left
 
 ; ---------------------------------------------------------------------------
 WAKES_PER_STEP  EQU 4           ; 32 enemies take 8 steps, or 16 pixels
@@ -421,12 +453,14 @@ place_sprite:
     add a, d
     dec a
     cp WIN_ROWS * 8
-    ret nc
+    ret nc                      ; below the bottom, or all of it above the top
     rrca
     rrca
     rrca
     and 31
     ld (iy + 0), a
+    bit 7, e
+    call nz, clip_top
     add a, low row_used
     ld l, a
     ld h, high row_used
