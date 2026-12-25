@@ -5,6 +5,7 @@ const string usage = """
     studio new <project.json>                    create a project containing the test room
     studio build <project.json> [output folder] [first level]   build .tap, .tzx and .sna files
     studio tune <project.json> title|<level number> <file.ym or file.psg>   use a tune
+    studio picture <project.json> <file.scr>|none   fill the title screen with a picture
     """;
 
 try
@@ -32,6 +33,12 @@ try
             if (sound.Problem is { } problem) return Fail(problem);
             project.Save(path);
             Console.WriteLine($"{tune.Name}: {tune.Seconds:0} seconds, repeating from {tune.LoopFrame / (double)Tune.FramesPerSecond:0.0}");
+            return 0;
+        case ["picture", var path, var file]:
+            var pictured = GameProject.Load(path);
+            pictured.TitlePicture = file == "none" ? null : new Picture(File.ReadAllBytes(file));
+            if (pictured.TitlePicture is { } picture) Console.WriteLine(PictureCompiler.Compile(picture, SoundCompiler.Compile(pictured)).Message);
+            pictured.Save(path);
             return 0;
         default:
             return Fail(usage);

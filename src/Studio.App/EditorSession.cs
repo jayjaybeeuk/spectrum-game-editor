@@ -14,7 +14,9 @@ public enum Parts
     Tiles = 1, Map = 2,
     /// <summary>The player's start and the enemies.</summary>
     Placing = 4,
-    Sprites = 8, Sound = 16, All = 31,
+    Sprites = 8, Sound = 16,
+    /// <summary>The title picture.</summary>
+    Picture = 32, All = 63,
 }
 
 /// <summary>The open project, its undo history and its latest compile. Holds no UI types.</summary>
@@ -25,7 +27,7 @@ public sealed class EditorSession
     private readonly Stack<State> _redo = new();
     private readonly Dictionary<GameLevel, IReadOnlyList<LevelProblem>> _checked = [];
     private static int _lastNumber;
-    private readonly int[] _versions = new int[5]; // one for each of the Parts
+    private readonly int[] _versions = new int[6]; // one for each of the Parts
     private int _revision, _saved;
     private (int Version, string Enemies) _measured;
     private int _measuredBytes;
@@ -324,7 +326,7 @@ public sealed class EditorSession
         KeepLevelSelectionValid();
         if ((parts & (Parts.Tiles | Parts.Sprites)) != 0) _checked.Clear(); // every level uses these
         else if ((parts & (Parts.Map | Parts.Placing)) != 0) _checked.Remove(Level);
-        if (parts != Parts.Sound) (Problems, SpriteBytes) = (CheckLevels(), MeasureSprites());
+        if ((parts & ~(Parts.Sound | Parts.Picture)) != 0) (Problems, SpriteBytes) = (CheckLevels(), MeasureSprites());
         Changed?.Invoke();
     }
 

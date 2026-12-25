@@ -43,6 +43,12 @@ def screen_text(mem, row, column, count):
                    for i in range(count))
 
 
+def read_prompt(mem):
+    """What the game says about the tape. A title picture shows there when it says nothing."""
+    text = screen_text(mem, 15, 4, 24).strip()
+    return "" if "?" in text else text
+
+
 class Machine:
     """Handles ports. Keys is a string holding any of O, P, Q, A and S for space."""
     keys = ""
@@ -83,7 +89,7 @@ class Tape:
     def load(self, sim):
         """Do what the ROM would from ENTRY until it returns."""
         r, mem = sim.registers, sim.memory
-        prompt = screen_text(mem, 15, 4, 24).strip()
+        prompt = read_prompt(mem)
         if not self.prompts or self.prompts[-1] != prompt:
             self.prompts.append(prompt)
         if self.at == len(self.blocks):

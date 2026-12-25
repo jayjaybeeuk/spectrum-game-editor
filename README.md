@@ -1,7 +1,7 @@
 # Spectrum Studio
 
 A tile and level editor that builds side-scrolling games for the ZX Spectrum 48K and 128K.
-So far: tile, map, sprite, animation and sound editors, and an engine that scrolls 2 pixels at 25 fps
+So far: tile, map, sprite, animation and sound editors, a full-screen title picture, and an engine that scrolls 2 pixels at 25 fps
 with a player, a weapon and three enemies on screen. The player walks, jumps, crouches, climbs and
 fights through up to 16 levels made in the studio, with hazards, pickups, health, lives, a score and bosses.
 A 128K has music and effects on its sound chip. A 48K has beeper effects and a title tune.
@@ -24,11 +24,11 @@ These are the demo game's own frames, from a simulated 128K. This is the studio 
 |---|---|
 | `src/Studio.App` | Avalonia editor |
 | `src/Studio.Core` | Project model, level compiler, build pipeline |
-| `src/Studio.Cli` | `studio new`, `studio build` and `studio tune` |
+| `src/Studio.Cli` | `studio new`, `studio build`, `studio tune` and `studio picture` |
 | `samples/music` | The demo's tunes, made by `tools/make_demo_music.py` |
 | `engine` | Z80 engine (sjasmplus syntax) |
 | `tools` | Checks against a simulated Spectrum, and the Windows and macOS packaging |
-| `docs/images` | The pictures above |
+| `docs/images` | The pictures on this page |
 | `docs/RELEASE-CHECK.md` | What to check on a real PC, Mac and Spectrum |
 
 ## Set up (macOS)
@@ -83,7 +83,7 @@ GitHub runs both sets of checks for every pull request, and again when it is mer
 **Test this level** (F6) builds a game that starts at the level you are editing, in `build/test`.
 From the command line: `studio build PROJECT.json [FOLDER] [FIRST LEVEL]`.
 
-- **A 128K** reads the whole tape at the start and keeps the levels and music in its spare memory: 81,920 bytes, packed,
+- **A 128K** reads the whole tape at the start and keeps the levels, music and title picture in its spare memory: 81,920 bytes, packed,
   of which 32,768 can hold music. After that it never needs the tape.
 - **A 48K** loads one level at a time, and says when to play the tape. Starting again after a later level means rewinding,
   and the game says that too. `game.tzx` stops the tape after each level on a 48K. With `game.tap`, stop it yourself,
@@ -136,6 +136,21 @@ From the command line: `studio build PROJECT.json [FOLDER] [FIRST LEVEL]`.
 - The weapon's attack box hits enemies' body boxes, and enemies' attack boxes hit the player's body box.
   A frame with no body box uses the area of its ink. An enemy frame with no attack box uses its body box.
   A weapon frame with no attack box hits nothing.
+
+## Title picture
+
+![The Title tab, with an imported sunset as the game's title screen](docs/images/studio-title.png)
+
+- The **Title** tab fills the title screen with a picture, which also shows while the game loads. Without one, the title screen
+  shows the game's name and the keys. The picture replaces both, so put the name in it, and explain the keys somewhere else.
+- **Import** takes a PNG, JPEG, GIF, BMP or WebP image, or a Spectrum screen (`.scr`), which is used exactly as it is.
+  From the command line: `studio picture PROJECT.json FILE.scr`, or `none` to remove it.
+- Images become 256x192 pixels, with two colours in each 8x8 square. "Mix colours with dots" makes shades between the Spectrum's
+  colours. "Crop to fill the screen" loses the edges of an image that is not 4:3. Without it, all of the image shows, with black around it.
+- PRESS SPACE TO START goes along the bottom line, unless you turn it off.
+- **A 128K** shows the picture on every title screen. **A 48K** keeps it in what the effects and 48K tune leave of their 5,120 bytes.
+  If it does not fit there, a 48K shows it only until the first game, and the game's name after that. The tab and the build say which.
+  A picture with large plain areas takes the least room.
 
 ## Sound
 

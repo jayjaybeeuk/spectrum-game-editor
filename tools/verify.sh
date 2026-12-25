@@ -35,6 +35,19 @@ d = json.load(open("samples/test-room.json"))
 d["levels"][0] |= {"start": [4, 10], "enemies": [{"sprite": 2, "column": c, "row": 10, "left": 0, "right": 0} for c in (0, 90, 100)]}
 json.dump(d, open("build/edge.json", "w"))
 P
+# Title pictures: one that a 48K has room to keep, one that it has not, and one for a game with no player and so no title screen.
+W=build/picture; mkdir -p $W-small $W-big $W-only
+python3 - $W <<'P' || exit 1
+import json, random, sys
+rng = random.Random(5)
+small = bytes([0xA5, 0x5A] + [i * 37 // 32 & 255 for i in range(2, 6144)] + [i % 7 + 1 | i // 32 % 2 * 64 for i in range(768)])
+big = bytes([0xA5, 0x5A] + [rng.randrange(256) if i % 2 else 0 for i in range(2, 6144)] + [rng.randrange(128) for _ in range(768)])
+for name, picture, project in ("small", small, "samples/test-room.json"), ("big", big, "samples/test-room.json"), ("only", small, "tests/data/stress-room.json"):
+    open(f"{sys.argv[1]}-{name}.scr", "wb").write(picture)
+    json.dump(json.load(open(project)), open(f"{sys.argv[1]}-{name}.json", "w"))
+P
+for w in small big only; do $STUDIO picture $W-$w.json $W-$w.scr && $STUDIO build $W-$w.json $W-$w || exit 1; done
+grep -q 'PICTURE_KEPT EQU 1' $W-small/levels.inc && grep -q 'PICTURE_KEPT EQU 0' $W-big/levels.inc || { echo "WRONG the test pictures are the wrong sizes"; exit 1; }
 # Run something beside the rest, without starting more at once than the computer has processors for.
 MOST=$(( $(getconf _NPROCESSORS_ONLN) - 1 ))
 go() { while [ "$(jobs -rp | wc -l)" -ge $MOST ]; do sleep 0.1; done; "$@" & }
@@ -42,7 +55,7 @@ route() { wc -w <"$OUT/$1.txt"; }
 load() { # folder, tape, snapshot, options
   local d=$1 t=$2 z=$3; shift 3
   $PY/tap2sna.py "$@" --start 0x$(sed -n 's/^loaded: EQU 0x0*//p' $d/game.sym) $d/$t $d/$z.z80 >/dev/null 2>&1; }
-for d in $B $C $G; do load $d game.tap tap48 & load $d game.tap tap128 -c machine=128 & done
+for d in $B $C $G $W-small $W-big; do load $d game.tap tap48 & load $d game.tap tap128 -c machine=128 & done
 load $B game.tzx tzx48 & load $G game.tzx tzx128 -c machine=128 & wait
 expect() { # wanted exit code, label, command...
   local want=$1 label=$2; shift 2; "$@" >"$OUT/$label" 2>&1; local got=$?
@@ -50,9 +63,9 @@ expect() { # wanted exit code, label, command...
   if [ $want = 1 ] && ! grep -qE "FAIL|[1-9][0-9]* damaged" "$OUT/$label"; then got=crash; fi
   if [ $got = $want ]; then echo "ok    $label"; else echo "WRONG $label"; tail -5 "$OUT/$label"; fi | tee "$OUT/$label.result"; }
 broken() { # label, perl edit
-  local d=build/broken-$1; mkdir -p $d; cp $C/*.bin $C/*.zx0 $C/*.inc $C/game.tap engine/*.asm $d; [ -n "$3" ] && cp $3/*.bin $3/*.zx0 $3/*.inc $3/game.tap $d
-  perl -0pi -e "$2" $d/{main,sprites,player,combat,boss,game,screens,sound,output,levels}.asm
-  if [ "$(cat engine/{main,sprites,player,combat,boss,game,screens,sound,output,levels}.asm | cksum)" = "$(cat $d/{main,sprites,player,combat,boss,game,screens,sound,output,levels}.asm | cksum)" ]; then echo "WRONG broken-$1 edit no longer applies" | tee "$OUT/broken-$1.result"; return; fi
+  local d=build/broken-$1; mkdir -p $d; cp $C/*.bin $C/*.zx0 $C/*.inc $C/game.tap engine/*.asm $d; [ -n "$3" ] && cp $3/*.bin $3/*.zx0 $3/*.inc $3/game.tap $d; [ -f "$3/picture.scr" ] && cp $3/picture.scr $d
+  perl -0pi -e "$2" $d/{main,sprites,player,combat,boss,game,screens,sound,output,levels,picture}.asm
+  if [ "$(cat engine/{main,sprites,player,combat,boss,game,screens,sound,output,levels,picture}.asm | cksum)" = "$(cat $d/{main,sprites,player,combat,boss,game,screens,sound,output,levels,picture}.asm | cksum)" ]; then echo "WRONG broken-$1 edit no longer applies" | tee "$OUT/broken-$1.result"; return; fi
   (cd $d && "$ASM" --nologo --msg=err --sym=game.sym main.asm && "$ASM" --nologo --msg=err -DMACHINE_128 main.asm)
   case $1 in
     isr) expect 1 broken-isr $PY/python tools/verify_interrupts.py $d/game.sym $d/game.sna 7;;
@@ -62,6 +75,8 @@ broken() { # label, perl edit
     over-isr) expect 1 broken-$1 $PY/python tools/verify_interrupts.py $d/game.sym $d/game.sna sprites 1/4 top;;
     over-jump) expect 1 broken-$1 $PY/python tools/verify_player.py $TOP $d/game.sym $d/game.sna top;;
     over-*) expect 1 broken-$1 $PY/python tools/verify_player.py $TOP $d/game.sym $d/game.sna random 1 4000;;
+    picture-bank) expect 1 broken-$1 $PY/python tools/verify_loading.py $d 128 $G/game128.sna picture;;
+    picture-*) expect 1 broken-$1 $PY/python tools/verify_loading.py $d 48 $G/game.sna picture;;
     load-*) expect 1 broken-$1 $PY/python tools/verify_loading.py $d 128 $G/tap128.z80 good;;
     hit-left) expect 1 broken-$1 $PY/python tools/verify_player.py $EDGE $d/game.sym $d/game.sna edge;;
     hit-*) expect 1 broken-$1 $PY/python tools/verify_player.py $GAME $d/game.sym $d/game.sna random 1 3000;;
@@ -145,6 +160,14 @@ for m in 48 128; do sounds title-waits-$m $GAME $G/game.sym $G/tap$m.z80 start; 
 for m in 48 128; do for tape in good bad; do
   go expect 0 $tape-tape-$m $PY/python tools/verify_loading.py $G $m $G/tap$m.z80 $tape
 done; go expect 0 big-level-tape-$m $PY/python tools/verify_loading.py build/big $m $G/tap$m.z80; done
+# The title picture, from the same tapes, and the game that follows it.
+for m in 48 128; do
+  for w in small big; do go expect 0 picture-$w-$m $PY/python tools/verify_loading.py $W-$w $m $W-$w/tap$m.z80 picture; done
+  for tape in good bad; do go expect 0 picture-$tape-tape-$m $PY/python tools/verify_loading.py $W-big $m $G/tap$m.z80 $tape; done
+  go shows picture-then-game-$m $GAME $W-big/game.sym $W-big/tap$m.z80 --route "$OUT/route.txt" --steps 200
+done
+go expect 0 picture-without-a-title-48 $PY/python tools/verify_loading.py $W-only 48 $G/game.sna picture
+go expect 0 picture-without-a-title-128 $PY/python tools/verify_loading.py $W-only 128 $G/game128.sna picture
 bad_music() {
   mkdir -p build/bad-tape; cp $G/game.sym $G/game.tap build/bad-tape
   $PY/python - build/bad-tape/game.tap <<'P'
@@ -201,6 +224,8 @@ go broken load-table 's/    ld \(hl\), IM2_BYTE\n    ldir/    ld (hl), IM2_BYTE\
 go broken load-tune 's/        ld \(iy \+ T_BANK\), 0\n//' $G
 go broken load-damage 's/    call load_bytes\n    pop de\n    ret c/    call load_bytes\n    pop de\n    ret/' $G
 go broken load-bank 's/    or c\n    jr nz, .part\n/    or c\n/' build/big
+go broken picture-bank 's/    ld a, \(picture_entry \+ T_BANK\)/    ld a, ROM_BANK/' $W-big
+go broken picture-there 's/    ld a, 1\n    ld \(picture_there\), a/    ld a, 1/' $W-big
 go broken show-score 's/TEXT_LEFT \+ 10/TEXT_LEFT + 9/' $G
 go broken isr 's/ld hl, 0\n    jr c, .on_screen/ld hl, 257\n    jr c, .on_screen/'
 go broken isr-data 's/    ld h, d\n    ld l, e\n.on_screen/.on_screen/'

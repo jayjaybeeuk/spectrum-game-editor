@@ -376,6 +376,10 @@ code_end:
     ORG SOUND_DATA
 sound_data:
     SOUND_TABLES
+    IF PICTURE_KEPT
+kept_picture:
+        INCBIN "picture.zx0"
+    ENDIF
     ASSERT $ <= LOW_CODE
 
     IFNDEF MACHINE_128
@@ -399,5 +403,11 @@ sound_data:
         PAGE 0
         SAVESNA "game128.sna", loaded
     ELSE
+        IF HAS_PICTURE && !PICTURE_KEPT
+            ORG SCREEN
+            INCBIN "picture.scr"
+            ORG picture_there
+            DB 1
+        ENDIF
         SAVESNA "game.sna", loaded
     ENDIF

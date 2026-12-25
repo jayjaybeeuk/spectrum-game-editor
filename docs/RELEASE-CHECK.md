@@ -40,6 +40,8 @@ The simulator used here models the 48K and the 128K. Try both in an ordinary emu
 | `game.tap` loads and reaches the title screen, with its tune | | |
 | No tearing or flicker while walking both ways through level 1 | | |
 | Level 2 loads after level 1 | Asks for the tape | No tape needed |
+| With a picture imported on the Title tab: it shows while loading and on the title screen | | |
+| The same picture after a game over | Shows if the Title tab says it fits | Shows |
 | The boss can be beaten, and the game says YOU HAVE WON | | |
 
 ## 4. A real Spectrum

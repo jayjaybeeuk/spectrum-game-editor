@@ -39,6 +39,9 @@ from_tape:
 ; Called once, when only the engine is in memory.
 load_game:
     call find_machine
+    IF HAS_PICTURE
+        call load_picture
+    ENDIF
     ld a, (has_ay)
     or a
     call nz, fill_banks
@@ -76,13 +79,25 @@ need_level:
     ld a, (has_ay)
     or a
     jr nz, .in_banks
-    call show_loading
+    IF HAS_PICTURE
+        ld a, c
+        or a
+        call nz, show_loading   ; the first level loads behind the picture
+    ELSE
+        call show_loading
+    ENDIF
     call .load
     call .next
     call .load
     jr .unpack_tiles
 .in_banks:
-    call clear_screen
+    IF HAS_PICTURE
+        ld a, c
+        or a
+        call nz, clear_screen
+    ELSE
+        call clear_screen
+    ENDIF
     call copy_from_bank
     call .next
     call copy_from_bank
@@ -177,8 +192,12 @@ fill_banks:
     ld b, 0
 .level:
     push bc
-    ld c, PROMPT_NONE
-    call show_loading
+    IF HAS_PICTURE
+        call restore_picture    ; an error message may have been put over it
+    ELSE
+        ld c, PROMPT_NONE
+        call show_loading
+    ENDIF
     call .load
     call .load
     pop bc
@@ -295,6 +314,13 @@ show_loading:
     ld a, c
 ; A = prompt
 show_prompt:
+    IF HAS_PICTURE
+        push af
+        ld hl, ATTRS + PROMPT_ROW * 32 + 4
+        ld b, PROMPT_LENGTH
+        call clear_colours
+        pop af
+    ENDIF
     ld hl, prompts - PROMPT_LENGTH
     ld de, PROMPT_LENGTH
     ld b, a

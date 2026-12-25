@@ -1,9 +1,10 @@
 """Loads a built game from good, damaged and badly wound tapes, and compares memory with what the studio packed.
 
-usage: verify_loading.py FOLDER 48|128 SNAPSHOT [good|bad]
+usage: verify_loading.py FOLDER 48|128 SNAPSHOT [good|bad|picture]
 
 FOLDER holds a build. SNAPSHOT is any one of the same machine, used only for its ROMs: all of its other memory
-is filled with rubbish first. The tape stands in for the ROM's loader (see Tape in zx.py)."""
+is filled with rubbish first. "picture" checks the title picture instead, on every title screen. A .z80 SNAPSHOT must then
+have just loaded FOLDER's game from tape, and is checked too. The tape stands in for the ROM's loader (see Tape in zx.py)."""
 import os
 import random
 import sys
@@ -13,7 +14,7 @@ from skoolkit.simulator import Simulator
 from skoolkit.simutils import PC, SP, from_snapshot
 from skoolkit.snapshot import Snapshot
 
-from zx import Machine, Tape, read_symbols, screen_text, word
+from zx import Machine, Tape, read_prompt, read_symbols, screen_text, word
 
 FOLDER, KIND, SNAPSHOT = sys.argv[1:4]
 SYM = read_symbols(os.path.join(FOLDER, "game.sym"))
@@ -40,7 +41,7 @@ class BadTape(Tape):
         self.tries += 1
         if self.tries > 3000:
             raise Fail(f"never finished loading; the screen says {self.prompts}")
-        prompt, r = screen_text(sim.memory, 15, 4, 24).strip(), sim.registers
+        prompt, r = read_prompt(sim.memory), sim.registers
         if self.at == len(self.blocks) and prompt == MUSIC:         # SPACE: the ROM gives up without moving on
             self.machine.keys, self.skipped = "S", self.skipped + 1
             self.prompts.append(prompt)
@@ -89,7 +90,7 @@ class Computer:
         for name, address in ("low.bin", SYM["EXTRA_CODE"]), ("code.bin", SYM["IM2_TABLE"]):
             for i, value in enumerate(read(name)):
                 self.mem[address + i] = value
-        first = next(i for i, b in enumerate(self.tape.good) if b[0] == 1)
+        first = next(i for i, b in enumerate(self.tape.good) if b[0] in (1, 0x60))
         if SYM["HAS_PLAYER"]:
             for i, value in enumerate(self.tape.good[3][1:-1]):
                 self.mem[SYM["PAIRS"] + i] = value
@@ -186,6 +187,65 @@ def good():
         print(f"PASS {KIND}K: a damaged level says so, and loads once the tape is rewound")
 
 
+def picture():
+    """The picture shows while the first level loads and on the title screen, and again after each game if it was kept."""
+    want, kept = read("picture.scr"), KIND == "128" or SYM["PICTURE_KEPT"]
+
+    def look(c, when, message=False, damaged=False):
+        """The whole screen, but for where the game prints over it."""
+        text = {23: range(6, 26)} if message else {15: range(4, 28)} if damaged else {}
+        over = {0x4000 + (row & 24) * 256 + (row & 7) * 32 + line * 256 + column for row in text for column in text[row] for line in range(8)}
+        over |= {0x5800 + row * 32 + column for row in text for column in text[row]}
+        wrong = [i for i, value in enumerate(want) if c.mem[0x4000 + i] != value and 0x4000 + i not in over]
+        if wrong:
+            raise Fail(f"{when}: {len(wrong)} bytes of the picture are wrong, the first at {0x4000 + wrong[0]:04X}")
+        for row in text:
+            if any(c.mem[0x5800 + row * 32 + column] != 0x47 for column in text[row]):
+                raise Fail(f"{when}: the text on row {row} is not bright white on black")
+        if message:
+            expect(when, screen_text(c.mem, 23, 6, 20), "PRESS SPACE TO START")
+
+    def title(c, when, shown=True):
+        c.r[SP], c.r[PC] = SYM["stack_top"], SYM["title_screen"]
+        c.until("show_title.release")
+        if shown:
+            look(c, when, message=SYM["PICTURE_MESSAGE"])
+        else:
+            expect(when, screen_text(c.mem, 12, 6, 20), "PRESS SPACE TO START")
+
+    def games(c, how):
+        title(c, f"{how}, the first title screen")
+        for n in range(2):                  # as a game leaves the screen
+            for a in range(0x4000, 0x5B00):
+                c.mem[a] = c.tape.rng.randrange(256)
+            title(c, f"{how}, title screen {n + 2}", kept)
+        c.check(SYM["FIRST_LEVEL"])
+
+    c = Computer(1)
+    music = KIND == "128" and SYM["TUNE_COUNT"] > 0     # the message about it goes over the picture
+    look(c, "while loading", damaged=music)
+    if SNAPSHOT.endswith(".z80"):
+        c.mem = from_snapshot(Simulator, Snapshot.get(SNAPSHOT)).memory
+        look(c, "loading from real pulses", damaged=music)
+        c.check(SYM["FIRST_LEVEL"])
+        c = Computer(1)
+    if SYM["HAS_PLAYER"]:
+        games(c, "from tape")
+        at = next(i for i, b in enumerate(c.tape.good) if b[0] == 0x60)
+        for what, block in ("picture", at), ("first level", at + 1), ("first level's tiles", at + 2):
+            c = Computer(2, spoil=[block])
+            if ERROR not in c.tape.prompts:
+                raise Fail(f"a damaged {what} was not noticed")
+            c.check(SYM["FIRST_LEVEL"])
+            # A 48K cannot get back what the message covered, unless it kept the picture.
+            title(c, f"after a damaged {what}", kept or what == "picture")
+        snapshot = Snapshot.get(os.path.join(FOLDER, "game128.sna" if KIND == "128" else "game.sna"))
+        c.sim = from_snapshot(Simulator, snapshot)
+        c.r, c.mem, c.machine = c.sim.registers, c.sim.memory, Machine(c.sim)
+        games(c, "from a snapshot")
+    print(f"PASS {KIND}K: the title picture shows while loading and {'on every title screen' if kept else 'until the first game'}")
+
+
 def bad():
     """Random faults and a tape left anywhere. However long it takes, only a perfect level may be accepted."""
     loads = tries = 0
@@ -208,7 +268,7 @@ def bad():
 
 
 try:
-    for run in {"good": [good], "bad": [bad]}.get("".join(sys.argv[4:]), [good, bad]):
+    for run in {"good": [good], "bad": [bad], "picture": [picture]}.get("".join(sys.argv[4:]), [good, bad]):
         run()
 except Fail as e:
     sys.exit(f"FAIL {e}")

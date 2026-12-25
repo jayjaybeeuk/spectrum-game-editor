@@ -1,0 +1,22 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:Studio.App" x:Class="Studio.App.PictureView">
+  <ScrollViewer HorizontalScrollBarVisibility="Auto">
+    <StackPanel Orientation="Horizontal" Margin="16,12" Spacing="32">
+      <StackPanel Width="340" Spacing="10">
+        <TextBlock Text="Title picture" FontWeight="Bold" />
+        <WrapPanel>
+          <Button x:Name="ImportButton" Content="Import…" Margin="0,0,6,6" />
+          <Button x:Name="RemoveButton" Content="Remove" Margin="0,0,6,6" />
+        </WrapPanel>
+        <CheckBox x:Name="MessageBox" Content="Print PRESS SPACE TO START" />
+        <TextBlock Text="Converting an image" FontWeight="Bold" Margin="0,12,0,0" />
+        <CheckBox x:Name="DotsBox" Content="Mix colours with dots" IsChecked="True" />
+        <CheckBox x:Name="CropBox" Content="Crop to fill the screen" IsChecked="True" />
+        <TextBlock x:Name="SizeText" TextWrapping="Wrap" Margin="0,12,0,0" />
+        <TextBlock Opacity="0.6" FontSize="12" TextWrapping="Wrap"
+                   Text="Fills the game's title screen, and shows while the game loads. Import a PNG, JPEG, GIF, BMP or WebP image, or a Spectrum screen (.scr), which is used as it is. A Spectrum has 256x192 pixels, with two colours in each 8x8 square, so bold shapes work best." />
+      </StackPanel>
+      <app:PictureCanvas x:Name="Screen" VerticalAlignment="Top" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

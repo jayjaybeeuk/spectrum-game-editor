@@ -47,7 +47,7 @@ public static class EngineFormat
     /// <summary>Tape loading starts here: a short program that unpacks the rest.</summary>
     public const int BootAddress = MapAddress, BootSpace = 0x10000 - BootAddress;
     /// <summary>Tape flags. Each level has two blocks. Headers use 0 and ordinary data 255.</summary>
-    public const int LevelFlag = 1, TuneFlag = 0x40;
+    public const int LevelFlag = 1, TuneFlag = 0x40, PictureFlag = 0x60;
 
     /// <summary>What the engine needs to know about a level, in this order from <see cref="LevelInfoAddress"/>.</summary>
     public static readonly (string Name, int Size)[] LevelInfo =

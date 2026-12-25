@@ -135,6 +135,9 @@
       <TabItem Header="Sound" FontSize="16">
         <app:SoundView x:Name="Sound" />
       </TabItem>
+      <TabItem Header="Title" FontSize="16">
+        <app:PictureView x:Name="TitlePicture" />
+      </TabItem>
     </TabControl>
   </DockPanel>
 </Window>
