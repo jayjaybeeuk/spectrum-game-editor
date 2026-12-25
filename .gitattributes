@@ -3,3 +3,5 @@
 *.ym binary
 *.png binary
 *.gif binary
+*.ico binary
+*.icns binary

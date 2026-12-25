@@ -53,6 +53,8 @@ is published. Nobody has tried them by hand at that point, so go through [the re
 For a bigger step, push the tag yourself: `git tag v0.9 && git push origin v0.9`. Later merges carry on from there.
 A tag such as `v0.9-beta1` makes a pre-release, and the next merge after it is 0.9.0.
 
+The app's icon is drawn by `tools/make_icon.py`. Change the picture there and run it to remake `icon.ico` and `AppIcon.icns`.
+
 ## Use
 
     . ./env.sh

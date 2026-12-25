@@ -37,8 +37,9 @@ dotnet publish src/Studio.App -c Release -r "$RID" --self-contained -p:PublishSi
   -p:NetCoreTargetingPackRoot="$WORK/no-packs" -p:AllowMissingPrunePackageData=true \
   ${STUDIO_VERSION:+-p:Version="$STUDIO_VERSION"} -o "$WORK/app" -v q
 rm -rf "$OUT"
-mkdir -p "$APP/Contents/MacOS" "$OUT/samples/music" "$OUT/licences" "$OUT/docs/images"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$OUT/samples/music" "$OUT/licences" "$OUT/docs/images"
 cp packaging/Info.plist "$APP/Contents/Info.plist"
+cp packaging/AppIcon.icns "$APP/Contents/Resources"
 if [ -n "${STUDIO_VERSION:-}" ] && command -v plutil >/dev/null; then
   for key in CFBundleShortVersionString CFBundleVersion; do # numbers only, so 0.8-beta1 is 0.8 here
     plutil -replace $key -string "${STUDIO_VERSION%%-*}" "$APP/Contents/Info.plist"
