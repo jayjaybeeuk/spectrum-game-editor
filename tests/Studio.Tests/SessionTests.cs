@@ -101,6 +101,12 @@ public class SessionTests
         Check("adding a frame");
         session.EditSprites(() => session.Frame![3, 3] = SpritePixel.Paper);
         Check("drawing on it");
+        session.ShiftFrame(1, 0);
+        Check("shifting it");
+        session.FlipFrame(upsideDown: true);
+        Check("flipping it");
+        session.DuplicateSprite();
+        Check("duplicating the sprite");
         session.DeleteSprite();
         Check("deleting a sprite");
         session.MoveLevel(1);

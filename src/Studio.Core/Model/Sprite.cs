@@ -62,6 +62,34 @@ public sealed class SpriteFrame(int width, int height)
         _pixels.CopyTo(copy._pixels, 0);
         return copy;
     }
+
+    /// <summary>The mirror image, boxes included.</summary>
+    public SpriteFrame Flipped(bool upsideDown)
+    {
+        Box? Flip(Box? box) => box is not { } b ? null
+            : upsideDown ? b with { Y = Height - b.Y - b.Height } : b with { X = Width - b.X - b.Width };
+        var flipped = new SpriteFrame(Width, Height) { Hurtbox = Flip(Hurtbox), Hitbox = Flip(Hitbox) };
+        for (var y = 0; y < Height; y++)
+            for (var x = 0; x < Width; x++)
+                flipped[upsideDown ? x : Width - 1 - x, upsideDown ? Height - 1 - y : y] = this[x, y];
+        return flipped;
+    }
+
+    /// <summary>Pixels that leave one side come back on the other. Boxes move too, but stop at the edge.</summary>
+    public SpriteFrame Shifted(int right, int down)
+    {
+        Box? Shift(Box? box) => box is not { } b ? null
+            : b with { X = Math.Clamp(b.X + right, 0, Width - b.Width), Y = Math.Clamp(b.Y + down, 0, Height - b.Height) };
+        static int Wrap(int at, int size) => (at % size + size) % size;
+        var shifted = new SpriteFrame(Width, Height) { Hurtbox = Shift(Hurtbox), Hitbox = Shift(Hitbox) };
+        for (var y = 0; y < Height; y++)
+            for (var x = 0; x < Width; x++)
+                shifted[Wrap(x + right, Width), Wrap(y + down, Height)] = this[x, y];
+        return shifted;
+    }
+
+    public bool SameAs(SpriteFrame other) =>
+        (Width, Height, Hurtbox, Hitbox) == (other.Width, other.Height, other.Hurtbox, other.Hitbox) && _pixels.AsSpan().SequenceEqual(other._pixels);
 }
 
 /// <summary>Shows a frame for a number of game steps (25 per second).</summary>
@@ -104,6 +132,7 @@ public sealed class Sprite
         (Width, Height) = (width, height);
     }
 
+    public const int MaxNameLength = 40;
     public string Name { get; set; } = "Sprite";
     public SpriteRole Role { get; set; } = SpriteRole.Enemy;
     public int Width { get; }
@@ -130,4 +159,21 @@ public sealed class Sprite
 
     public List<SpriteFrame> Frames { get; } = [];
     public List<SpriteAnimation> Animations { get; } = [];
+
+    public Sprite Copy()
+    {
+        var copy = new Sprite(Width, Height)
+        {
+            Name = Name, Role = Role, Outline = Outline, OffsetX = OffsetX, OffsetY = OffsetY,
+            Behaviour = Behaviour, Health = Health, Damage = Damage, Points = Points,
+        };
+        copy.Frames.AddRange(Frames.Select(f => f.Copy()));
+        foreach (var animation in Animations)
+        {
+            var steps = new SpriteAnimation { Name = animation.Name };
+            steps.Steps.AddRange(animation.Steps);
+            copy.Animations.Add(steps);
+        }
+        return copy;
+    }
 }

@@ -6,12 +6,13 @@
         <StackPanel Spacing="8">
           <ListBox x:Name="SpriteList" Height="150" />
           <StackPanel Orientation="Horizontal" Spacing="6">
-            <Button x:Name="AddSprite" Content="Add sprite" />
+            <Button x:Name="AddSprite" Content="Add" />
+            <Button x:Name="CopySprite" Content="Duplicate" />
             <Button x:Name="DeleteSprite" Content="Delete" />
           </StackPanel>
           <StackPanel x:Name="Details" Spacing="8">
             <TextBlock Text="Name" />
-            <TextBox x:Name="SpriteName" MaxLength="40" />
+            <TextBox x:Name="SpriteName" />
             <TextBlock x:Name="SizeText" Opacity="0.7" />
             <CheckBox x:Name="OutlineBox" Content="Black outline" />
             <StackPanel x:Name="OffsetXPanel" Spacing="4">
@@ -58,9 +59,19 @@
             <RadioButton x:Name="BodyTool" Content="Body box" Foreground="LimeGreen" />
             <RadioButton x:Name="AttackTool" Content="Attack box" Foreground="OrangeRed" />
           </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="Flip" VerticalAlignment="Center" />
+            <Button x:Name="FlipAcross" Content="Left-right" />
+            <Button x:Name="FlipOver" Content="Up-down" />
+            <TextBlock Text="Move" VerticalAlignment="Center" Margin="4,0,0,0" />
+            <Button x:Name="ShiftLeft" Content="←" ToolTip.Tip="Move left one pixel" AutomationProperties.Name="Move left one pixel" />
+            <Button x:Name="ShiftRight" Content="→" ToolTip.Tip="Move right one pixel" AutomationProperties.Name="Move right one pixel" />
+            <Button x:Name="ShiftUp" Content="↑" ToolTip.Tip="Move up one pixel" AutomationProperties.Name="Move up one pixel" />
+            <Button x:Name="ShiftDown" Content="↓" ToolTip.Tip="Move down one pixel" AutomationProperties.Name="Move down one pixel" />
+          </StackPanel>
           <app:SpriteCanvas x:Name="FrameEditor" HorizontalAlignment="Left" />
           <TextBlock Opacity="0.6" FontSize="11" TextWrapping="Wrap"
-                     Text="Left button draws, right button clears. Drag to set a box, right-click to remove it. Black hides the scenery behind the sprite; blue-grey lets it show." />
+                     Text="Left button draws, right button clears. Drag to set a box, right-click to remove it. Black hides the scenery behind the sprite; blue-grey lets it show. Flip and Move change this frame and its boxes. Pixels moved off one side come back on the other." />
           <CheckBox x:Name="PreviousBox" Content="Show previous frame" />
         </StackPanel>
         <StackPanel Spacing="8">

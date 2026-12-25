@@ -124,6 +124,8 @@ From the command line: `studio build PROJECT.json [FOLDER] [FIRST LEVEL]`.
 - A boss is 24x48 and takes most of a level's sprite memory: about 1,300 bytes for each different half of a pose.
   Halves that repeat are stored once, and halves that are symmetrical take half as much.
 - Sprites take the colour of the scenery behind them, so keep busy solid colours away from the action.
+- Flip and Move change the selected frame and its boxes. Pixels moved off one side come back on the other.
+  Duplicate, under the list, copies a whole sprite, to start a new enemy from one you have.
 - Enemies cost the most memory: each frame is stored eight times (four shifts, two directions).
   Only the kinds a level uses count towards that level, so different levels can have different enemies.
 - The weapon's attack box hits enemies' body boxes, and enemies' attack boxes hit the player's body box.
