@@ -64,8 +64,8 @@ expect() { # wanted exit code, label, command...
   if [ $got = $want ]; then echo "ok    $label"; else echo "WRONG $label"; tail -5 "$OUT/$label"; fi | tee "$OUT/$label.result"; }
 broken() { # label, perl edit
   local d=build/broken-$1; mkdir -p $d; cp $C/*.bin $C/*.zx0 $C/*.inc $C/game.tap engine/*.asm $d; [ -n "$3" ] && cp $3/*.bin $3/*.zx0 $3/*.inc $3/game.tap $d; [ -f "$3/picture.scr" ] && cp $3/picture.scr $d
-  perl -0pi -e "$2" $d/{main,sprites,player,combat,boss,scores,game,screens,sound,output,levels,picture}.asm
-  if [ "$(cat engine/{main,sprites,player,combat,boss,scores,game,screens,sound,output,levels,picture}.asm | cksum)" = "$(cat $d/{main,sprites,player,combat,boss,scores,game,screens,sound,output,levels,picture}.asm | cksum)" ]; then echo "WRONG broken-$1 edit no longer applies" | tee "$OUT/broken-$1.result"; return; fi
+  perl -0pi -e "$2" $d/{main,sprites,player,combat,boss,scores,controls,game,screens,sound,output,levels,picture}.asm
+  if [ "$(cat engine/{main,sprites,player,combat,boss,scores,controls,game,screens,sound,output,levels,picture}.asm | cksum)" = "$(cat $d/{main,sprites,player,combat,boss,scores,controls,game,screens,sound,output,levels,picture}.asm | cksum)" ]; then echo "WRONG broken-$1 edit no longer applies" | tee "$OUT/broken-$1.result"; return; fi
   (cd $d && "$ASM" --nologo --msg=err --sym=game.sym main.asm && "$ASM" --nologo --msg=err -DMACHINE_128 main.asm)
   case $1 in
     isr) expect 1 broken-isr $PY/python tools/verify_interrupts.py $d/game.sym $d/game.sna 7;;
@@ -86,6 +86,7 @@ broken() { # label, perl edit
     beep-*) expect 1 broken-$1 $PY/python tools/verify_sound.py $GAME $d/game.sym $d/game.sna title;;
     scores-turns) expect 1 broken-$1 $PY/python tools/verify_scores.py $d/game.sym $d/game128.sna turns;;
     scores-*) expect 1 broken-$1 $PY/python tools/verify_scores.py $d/game.sym $d/game128.sna table;;
+    stick-*) expect 1 broken-$1 env JOYSTICK=sinclair2 $PY/python tools/verify_player.py $GAME $d/game.sym $d/game.sna fight;;
     show-*) expect 1 broken-$1 $PY/python tools/verify_scroll.py $GAME $d/game.sym $d/game.sna --route "$OUT/lose.txt" --steps 200;;
     move-hazard) expect 1 broken-$1 $PY/python tools/verify_player.py $MAZE $d/game.sym $d/game.sna random 8 4000;; # one that touches fire
     move-*) expect 1 broken-$1 $PY/python tools/verify_player.py $MAZE $d/game.sym $d/game.sna random 3 4000;;
@@ -165,6 +166,13 @@ for m in 48 128; do
   go expect 0 scores-turns-$m $PY/python tools/verify_scores.py $G/game.sym $G/tap$m.z80 turns
   for w in small big; do go expect 0 scores-picture-$w-$m $PY/python tools/verify_scores.py $W-$w/game.sym $W-$w/tap$m.z80 turns; done
 done
+# Joysticks: the same game as with keys, step for step, and then starting games and entering initials.
+for j in kempston sinclair1 sinclair2; do
+  go expect 0 $j-game env JOYSTICK=$j $PY/python tools/verify_player.py $GAME $G/game.sym $G/game128.sna fight "$OUT/$j.txt"
+  go expect 0 $j-scores-128 env JOYSTICK=$j $PY/python tools/verify_scores.py $G/game.sym $G/tap128.z80 table
+done
+go expect 0 kempston-scores-48 env JOYSTICK=kempston $PY/python tools/verify_scores.py $G/game.sym $G/tap48.z80 table
+go expect 0 sinclair1-turns-48 env JOYSTICK=sinclair1 $PY/python tools/verify_scores.py $G/game.sym $G/tap48.z80 turns
 # Levels from tape: good ones, damaged ones, and tapes full of faults left anywhere.
 for m in 48 128; do for tape in good bad; do
   go expect 0 $tape-tape-$m $PY/python tools/verify_loading.py $G $m $G/tap$m.z80 $tape
@@ -243,6 +251,9 @@ go broken scores-held 's/ld bc, ANY_HELD/ld bc, NOTHING_HELD/' $G
 go broken scores-freeze 's/    ld \(page_waits\), a          ;/    nop ;/' $G
 go broken scores-down 's/    call nz, \.move_down/    nop/' $G
 go broken scores-turns 's/res 6, h\n/res 6, h\n        inc l\n/' $W-small
+go broken stick-sides 's/    xor 3  /    nop  /' $G
+go broken scores-no-kempston 's/        sub 3\n/        or 1\n/' $G
+go broken scores-delete 's/    jp nc, \.typing              ; no/    nop ; no/; s/    ld c, ANY_HELD              ; if/    nop ; if/' $G
 go broken isr 's/ld hl, 0\n    jr c, .on_screen/ld hl, 257\n    jr c, .on_screen/'
 go broken isr-data 's/    ld h, d\n    ld l, e\n.on_screen/.on_screen/'
 wait

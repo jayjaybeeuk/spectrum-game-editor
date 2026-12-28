@@ -44,6 +44,9 @@ The simulator used here models the 48K and the 128K. Try both in an ordinary emu
 | The same picture after a game over | Shows if the Title tab says it fits | Shows |
 | The boss can be beaten, and the game says YOU HAVE WON | | |
 | The high scores take turns with the title screen, and a good score asks for initials | | |
+| A Kempston joystick plays the game, starts it and enters initials | | |
+| So does a Sinclair joystick, in each socket | | |
+| With no joystick, nothing moves on its own | | |
 
 ## 4. A real Spectrum
 

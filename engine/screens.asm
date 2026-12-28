@@ -141,6 +141,7 @@ TITLE_LENGTH EQU $ - title
 start_text: DB "PRESS SPACE TO START"
         DB 18, HUD_ATTR, 4, 19, "O P WALK     Q JUMP"
         DB 20, HUD_ATTR, 4, 24, "A CROUCH     SPACE SLASH"
+        DB 22, HUD_ATTR, 1, 29, "KEMPSTON OR SINCLAIR JOYSTICK"
         DB 0xFF
     ENDIF
 
@@ -217,7 +218,8 @@ scores_page:
 entry_page:
     DB PAGE_SCORES
     DB 2, 0x46, 8, 16, "A NEW HIGH SCORE"
-    DB 22, HUD_ATTR, 3, 25, "TYPE INITIALS, THEN ENTER"
+    DB 21, HUD_ATTR, 3, 25, "TYPE INITIALS, THEN ENTER"
+    DB 23, HUD_ATTR, 3, 25, "OR JOYSTICK: UP DOWN FIRE"
     DB NO_MORE
 
 ; Called after enter_score, with interrupts off, and returns that way.
@@ -237,7 +239,7 @@ show_title:
         ld (level_here), a
     ENDIF
 .release:                       ; a key still held from before does not count
-    call read_space
+    call read_fire
     jr nc, .release
     ld a, (has_ay)
     IF BEEPER_ROWS
@@ -261,7 +263,7 @@ show_title:
         call play_beeper_tune
         xor a
         out (254), a
-        call read_space
+        call read_fire
         jr c, .turn
         jp go_quiet
 .music:
@@ -302,12 +304,7 @@ title_step:
     call update_sound
     halt
     halt
-; Returns carry unless SPACE is pressed.
-read_space:
-    ld a, 0x7F
-    in a, (254)
-    rra
-    ret
+    jp read_fire
 
 ; HL = page. Returns carry unless SPACE is pressed on the way.
 draw_page:
@@ -513,6 +510,24 @@ copy_line:
         pop bc
         ret
     ENDIF
+    ENDIF
+    IF HAS_PLAYER
+; Best first. Kept as they are shown.
+high_scores:
+    DB "REX  0008000"
+    DB "AXE  0006000"
+    DB "ZOE  0005000"
+    DB "KIT  0004000"
+    DB "BOB  0003000"
+    DB "SAM  0002000"
+    DB "JOY  0001000"
+    DB "MUD  0000500"
+    ASSERT $ - high_scores == TABLE_SIZE * ENTRY
+new_entry:
+    DB "---  0000000"
+new_place:  DB TABLE_SIZE       ; of the last game's entry. TABLE_SIZE = it is not in the table
+
+        INCLUDE "controls.asm"
     ENDIF
     INCLUDE "picture.asm"
 extra_code_end:

@@ -2,6 +2,8 @@
 
 usage: verify_scores.py GAME.sym SNAPSHOT turns|table [SEED]
 
+With JOYSTICK set, as zx.py explains, that joystick starts the games and enters the initials.
+
 turns  the title screen and the table take turns, look right each time, and SPACE starts the game at any point
 table  ends 25 games with all kinds of scores, types initials well and badly, and compares the screen with the rules below
 
@@ -16,6 +18,7 @@ from zx import TO_TITLE, screen_text
 
 ROWS = {0xFE: "^ZXCV", 0xFD: "ASDFG", 0xFB: "QWERT", 0xF7: "12345", 0xEF: "09876", 0xDF: "POIUY", 0xBF: "\nLKJH", 0x7F: " $MNB"}
 START = [("REX", 8000), ("AXE", 6000), ("ZOE", 5000), ("KIT", 4000), ("BOB", 3000), ("SAM", 2000), ("JOY", 1000), ("MUD", 500)]
+TYPE = {21: "TYPE INITIALS, THEN ENTER", 23: "OR JOYSTICK: UP DOWN FIRE"}
 TITLE, NAMES, LATEST, WHITE = 0x46, 0x45, 0x46, 0x47
 
 
@@ -27,13 +30,17 @@ class Player:
     def __init__(self, symbols, snapshot):
         self.listener = Listener(symbols, snapshot)
         self.sym, self.r, self.mem, self.frame = self.listener.sym, self.listener.r, self.listener.mem, self.listener.frame_t
-        self.held = ""
-        self.listener.machine.read_port = lambda registers, port: self.keyboard(port)
+        self.held, self.stick, self.listener.machine.noisy = "", self.listener.machine.stick, self.frame
+        self.port = self.listener.machine.read_port
+        self.listener.machine.read_port = lambda registers, port: self.keyboard(port) & self.joystick(port) if port & 1 == 0 else self.joystick(port)
         self.listener.sim.set_tracer(self.listener.machine)
 
+    def joystick(self, port):
+        """Upper case in keys is the keyboard. Lower case is the joystick: o, p, q, a and s to fire."""
+        self.listener.machine.keys = "".join(k.upper() for k in self.held if k.islower())
+        return self.port(None, port) if port & 1 or self.stick else 0xFF
+
     def keyboard(self, port):
-        if port & 1:
-            return 0xFF
         down = 0
         for row, keys in ROWS.items():
             if not port >> 8 & ~row & 0xFF:
@@ -54,12 +61,16 @@ class Player:
         self.listener.run(lambda pc: None, lambda: self.r[T] >= end or self.r[PC] == self.sym["title_done"])
         return self.r[PC] == self.sym["title_done"]
 
+    @property
+    def fire(self):
+        return "s" if self.stick else " "
+
     def screen(self):
         return bytes(self.mem[a] for a in range(0x4000, 0x5B00))
 
     def start(self, when):
-        if not self.hold(" ", 40):
-            fail(f"SPACE does not start the game {when}")
+        if not self.hold(self.fire, 40):
+            fail(f"{'the joystick' if self.stick else 'SPACE'} does not start the game {when}")
         self.held = ""
         self.until("main_loop")
 
@@ -68,12 +79,12 @@ class Player:
         for i in range(3):
             self.mem[self.sym["score"] + i] = int(f"{score // 10:06}"[4 - 2 * i:6 - 2 * i], 16)
         self.mem[self.sym["restart_due"]] = TO_TITLE
-        self.held = " "
+        self.held = self.fire
 
 
 def look_at_table(player, table, latest, heading, footing, when):
     """Every cell of the table's page: its text, and its colour where there is any."""
-    want = {2: (heading, TITLE), 22: (footing, WHITE)}
+    want = {2: (heading, TITLE)} | {row: (text, WHITE) for row, text in (footing if isinstance(footing, dict) else {22: footing}).items()}
     for i, (name, score) in enumerate(table):
         want[5 + 2 * i] = (f"{i + 1}  {name}  {score:07}", LATEST if i == latest else NAMES)
     for row in range(24):
@@ -117,7 +128,7 @@ def turns(player):
         player.start(f"{wait} frames into {'the table' if turn else 'the title'}")
         player.end_game(0)
         player.until("show_title.release")
-        if player.hold(" ", 30):
+        if player.hold(player.fire, 30):
             fail("the game starts with SPACE still held")
         if player.hold("", 5) or turn and (player.until("show_title.turn"), player.until("show_title.page")) is None:
             fail("the game started by itself")
@@ -133,20 +144,24 @@ def type_initials(player, rng, first):
     name, count = ["-"] * 3, 0
     if player.hold(first, rng.randint(10, 30)) or player.hold("", 4):     # still held from the game
         fail("the game started instead of asking for initials")
+    if player.stick:
+        return push_initials(player, rng)
     keys = [rng.choice("ABCDEFGHIJKLMNOPQRSTUVWXYZ") for _ in range(rng.randint(0, 5))]
     for i in range(rng.randint(0, 4)):
-        keys.insert(rng.randint(0, len(keys)), rng.choice(["0", "^0", "0", "7", " ", "$"]))
+        keys.insert(rng.randint(0, len(keys)), rng.choice(["^0", "^0", "^0", "7", " ", "$"]))
     last = ""
     for k in keys:
         if k == last or rng.random() < 0.5:
             player.hold("", 3)                      # let go
-        elif len(last) == 1 and last not in "^$" and k not in ("^0", "$"):
+        elif len(last) == 1 and last not in "^$" and k not in ("^0", "$", "7"):
             player.hold(last + k, 3)                # or not quite, as quick typists do
         else:
             player.hold("", 3)
         player.hold(k, rng.randint(3, 40))
         last = k
-        if k in ("0", "^0"):
+        if k == "^0" and rng.random() < 0.5:
+            player.hold(rng.choice("^0"), 3)        # they are not let go together
+        if k == "^0":
             if count:
                 count -= 1
                 name[count] = "-"
@@ -157,6 +172,33 @@ def type_initials(player, rng, first):
     return "".join(name)
 
 
+LETTERS = "-ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+
+def push_initials(player, rng):
+    """Up and down change a letter, fire goes on to the next and left goes back."""
+    name, count = ["-"] * 3, 0
+    for _ in range(rng.randint(0, 25)):
+        push = rng.choice("qqqaaasop") if count < 2 or name[2] != "-" else rng.choice("qqaaop")
+        if push == "s" and (name[count] == "-" or count == 2):
+            continue                                # that would finish: see the end
+        for part, frames in ((push, rng.randint(3, 7)), ("", 14)):
+            player.hold(part, frames)
+        if push in "qa":
+            name[count] = LETTERS[(LETTERS.index(name[count]) + (1 if push == "q" else -1)) % 27]
+        elif push == "s":
+            count += 1
+        elif push == "o" and count:
+            name[count] = "-"
+            count -= 1
+            name[count] = "-"
+    player.hold("q", 85)                            # keeps turning while it is held
+    player.hold("", 14)
+    name[count] = LETTERS[(LETTERS.index(name[count]) + 10) % 27]
+    player.at = count
+    return "".join(name)
+
+
 def games(player, seed):
     rng, table, placed = random.Random(seed), START[:], 0
     player.until("show_title.page")
@@ -164,6 +206,7 @@ def games(player, seed):
     scores = {0: 0, 1: 490, 2: 500, 3: 510, 4: 8000, 5: 8010, 21: 9999990, 22: 9999990, 23: 9999980}
     for n in range(25):
         score = scores[n] if n in scores else rng.choice([rng.choice(table)[1], rng.choice(table)[1] + 10, rng.randrange(1000) * 10])
+        score = min(score, 9999990)
         place = sum(score <= s for _, s in table)
         what = f"game {n + 1}, scoring {score}"
         player.end_game(score)
@@ -174,11 +217,15 @@ def games(player, seed):
             placed += 1
             table.insert(place, ("---", score))
             table.pop()
-            look_at_table(player, table, place, "A NEW HIGH SCORE", "TYPE INITIALS, THEN ENTER", what)
-            name = type_initials(player, rng, rng.choice([" ", " ", "P", "OQ", "\n", "0"]))
+            look_at_table(player, table, place, "A NEW HIGH SCORE", TYPE, what)
+            name = type_initials(player, rng, rng.choice("sqaop" if player.stick else [" ", " ", "P", "OQ", "\n", "0"]))
             table[place] = (name, score)
-            look_at_table(player, table, place, "A NEW HIGH SCORE", "TYPE INITIALS, THEN ENTER", f"{what}, typed")
-            player.hold("\n", 5)
+            look_at_table(player, table, place, "A NEW HIGH SCORE", TYPE, f"{what}, typed")
+            if not player.stick:
+                player.hold("\n", 5)
+            for _ in range(name.index("-") + 1 - player.at if player.stick and "-" in name[player.at:] else 3 - player.at if player.stick else 0):
+                player.hold("s", 4)                 # to the first blank, or past the third
+                player.hold("", 4)
             player.held = ""
             if rng.random() < 0.5:
                 began = player.r[T]
@@ -187,7 +234,7 @@ def games(player, seed):
                     fail(f"{what}: the new entry does not stay for a while")
             else:
                 player.hold("", 5)
-                player.held = " "                   # do not wait, and do not start a game with the same press
+                player.held = player.fire           # do not wait, and do not start a game with the same press
                 player.until("show_title", seconds=1)
         player.until("show_title.release")
         if player.hold(player.held, 20):

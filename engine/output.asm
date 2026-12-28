@@ -207,6 +207,29 @@ play_beeper_tune:
     ld d, (hl)
     pop hl
     ret
+
+; HL = the next row of the beeper tune. Returns carry if it is time to stop.
+between_rows:
+    call read_fire
+    ccf
+    ret c
+    ld a, (hl)
+    inc a
+    ret z                   ; not a row
+    inc hl
+    inc hl
+    ld a, (hl)
+    dec hl
+    dec hl
+    and 0x7F
+    rrca                    ; frames to steps. They are even, except perhaps the last
+    and 0x3F
+    ld b, a
+    ld a, (page_left)
+    sub b
+    ld (page_left), a
+    ret
+beeper_at:  DW 0
     ENDIF
 
 

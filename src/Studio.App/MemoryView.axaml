@@ -1,0 +1,14 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Studio.App.MemoryView">
+  <ScrollViewer>
+    <StackPanel Margin="16,12" Spacing="10" MaxWidth="1100" HorizontalAlignment="Left">
+      <TextBlock Text="Levels" FontWeight="Bold" />
+      <TextBlock Opacity="0.6" FontSize="12" TextWrapping="Wrap"
+                 Text="One level is in memory at a time, so each has all of this space to itself. Tile pairs are the different tiles that sit side by side. Sprites are the enemies in the level, with the player and weapon that every level has." />
+      <Grid x:Name="LevelRows" ColumnDefinitions="2*,3*,3*,Auto" ColumnSpacing="24" RowSpacing="10" />
+      <TextBlock Text="Whole game" FontWeight="Bold" Margin="0,16,0,0" />
+      <Grid x:Name="GameRows" ColumnDefinitions="2*,3*,3*" ColumnSpacing="24" RowSpacing="10" />
+      <TextBlock x:Name="StatusText" Opacity="0.6" FontSize="12" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

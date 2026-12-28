@@ -66,6 +66,9 @@ The app's icon is drawn by `tools/make_icon.py`. Change the picture there and ru
 SPACE starts the game from the title screen. O and P walk, Q jumps and climbs up, A crouches and climbs down, and SPACE slashes.
 Hold Q while falling to grab a ladder or rope. On a swinging rope, press Q again to jump off or A to let go.
 
+Joysticks work at the same time as the keys, with nothing to choose: Kempston, and Sinclair in either socket of an
+Interface 2 or on a +2. Up jumps, and fire slashes and starts the game. Sinclair joysticks press the number keys, so those work too.
+
 `tools/verify.sh` also needs SkoolKit: `python3 -m venv .toolchain/py && .toolchain/py/bin/pip install -r tools/requirements.txt`
 
 GitHub runs both sets of checks for every pull request, and again when it is merged.
@@ -85,12 +88,23 @@ GitHub runs both sets of checks for every pull request, and again when it is mer
 From the command line: `studio build PROJECT.json [FOLDER] [FIRST LEVEL]`.
 
 - **A 128K** reads the whole tape at the start and keeps the levels, music and title picture in its spare memory: 81,920 bytes, packed,
-  of which 32,768 can hold music. After that it never needs the tape.
+  of which 32,768 can hold music. After that it never needs the tape. The Memory tab shows how much is used.
 - **A 48K** loads one level at a time, and says when to play the tape. Starting again after a later level means rewinding,
   and the game says that too. `game.tzx` stops the tape after each level on a 48K. With `game.tap`, stop it yourself,
   or let the emulator do it.
 - A level that loads badly is never played. The game asks for the tape to be rewound a little.
 - Games use ZX0, whose author asks you to say so in your game's documentation. See [THIRD-PARTY.md](THIRD-PARTY.md).
+
+## Memory
+
+![The Memory tab, with a meter for each level and for the whole game](docs/images/studio-memory.png)
+
+The bottom of the window always shows how full this level's tile pairs and sprites are, and the 128K's extra memory.
+The Memory tab has the same for every level and the rest of the game. Its figures come from the same calculation as the
+build's, a moment after each change. A meter turns orange, and says so, at 90%, and red when the game would not build.
+A 48K title tune is cut to fit, so sound can look full without stopping the build.
+
+The engine's own code has space set aside for it, so it is not in the figures.
 
 ## Level rules
 
@@ -149,7 +163,7 @@ From the command line: `studio build PROJECT.json [FOLDER] [FIRST LEVEL]`.
 - Images become 256x192 pixels, with two colours in each 8x8 square. "Mix colours with dots" makes shades between the Spectrum's
   colours. "Crop to fill the screen" loses the edges of an image that is not 4:3. Without it, all of the image shows, with black around it.
 - PRESS SPACE TO START goes along the bottom line, unless you turn it off.
-- **A 128K** shows the picture on every title screen. **A 48K** keeps it in what the effects and 48K tune leave of their 4,864 bytes.
+- **A 128K** shows the picture on every title screen. **A 48K** keeps it in what the effects and 48K tune leave of their 4,608 bytes.
   If it does not fit there, a 48K shows it only until the first game, and the game's name after that. The tab and the build say which.
   A picture with large plain areas takes the least room.
 
@@ -157,10 +171,11 @@ From the command line: `studio build PROJECT.json [FOLDER] [FIRST LEVEL]`.
 
 ![The high score table, with the last game's entry in yellow](docs/images/high-scores.png)
 
-- The title screen and a table of the eight best scores take turns, eight seconds each, until SPACE starts the game.
+- The title screen and a table of the eight best scores take turns, eight seconds each, until SPACE or a joystick's button starts the game.
   The music carries on through the change on a 128K. On a 48K it stops for a moment.
-- A game that beats a score in the table, whether won or lost, asks for up to three initials. Type them, use DELETE (or 0) to go back,
-  and press ENTER. An equal score goes below the one that was there first.
+- A game that beats a score in the table, whether won or lost, asks for up to three initials. Type them, use DELETE
+  (CAPS SHIFT and 0) to go back, and press ENTER. With a joystick, up and down change the letter, fire goes on to the next and left goes back.
+  Fire on a blank, or after the third, finishes. An equal score goes below the one that was there first.
 - The table lasts until the computer is reset or switched off. It is not saved to tape. It starts with eight made-up names,
   from 8,000 points down to 500, which are in `engine/scores.asm`. The studio cannot change them.
 - On a 48K with a title picture that does not fit in memory, the table waits until after the first game, because showing it
@@ -177,7 +192,7 @@ From the command line: `studio build PROJECT.json [FOLDER] [FIRST LEVEL]`.
   with a drum where noise starts. Only effects play during the game, because drawing leaves no time for beeper music.
 - **Effects** have up to 32 steps, 25 a second, each with a pitch, volume and noise. There are ten, one for each game event.
   A later one in the list takes over from an earlier one. On a 48K, volume is on or off and noise replaces the note.
-- Effects and the 48K tune share 4,864 bytes. A tune too long for that is cut on the 48K, and the build says where.
+- Effects and the 48K tune share 4,608 bytes. A tune too long for that is cut on the 48K, and the build says where.
 - `game.sna` is a 48K snapshot, so it has no 128K music. Use `game128.sna` or the tape for that.
 
 ## Engine timing
