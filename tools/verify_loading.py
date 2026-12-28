@@ -219,6 +219,7 @@ def picture():
             for a in range(0x4000, 0x5B00):
                 c.mem[a] = c.tape.rng.randrange(256)
             title(c, f"{how}, title screen {n + 2}", kept)
+        c.go_to(SYM["FIRST_LEVEL"])          # a 128K puts a copy of the picture over the tiles
         c.check(SYM["FIRST_LEVEL"])
 
     c = Computer(1)

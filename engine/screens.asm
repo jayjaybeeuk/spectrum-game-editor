@@ -129,9 +129,20 @@ boss_text:  DB "BOSS"
     ENDIF
 
 MESSAGE_LENGTH EQU 28
+; The title screen, for draw_page below
+name_page:
+    DB 0
+    DB 6, 0x46, (32 - TITLE_LENGTH) / 2, TITLE_LENGTH
 title:
     TITLE_TEXT
 TITLE_LENGTH EQU $ - title
+    IF HAS_PLAYER
+        DB 12, HUD_ATTR, 6, 20
+start_text: DB "PRESS SPACE TO START"
+        DB 18, HUD_ATTR, 4, 19, "O P WALK     Q JUMP"
+        DB 20, HUD_ATTR, 4, 24, "A CROUCH     SPACE SLASH"
+        DB 0xFF
+    ENDIF
 
 ; ---------------------------------------------------------------------------
 ; A 128K has other memory to page in at 0xC000. A 48K, or a 128K in 48K mode, does not.
@@ -188,9 +199,266 @@ show_name:
 
     IF HAS_PLAYER
 ; ---------------------------------------------------------------------------
+; The title screen and the table take turns until SPACE is pressed. Each is drawn from the top down, a row
+; at a time. On a 128K that takes a second, with the music worked out in between.
+PAGE_STEPS  EQU 200             ; 8 seconds
+
+; What is on a page: one of these, then for each row with text its row, colour, column, length and characters
+PAGE_TEXT   EQU 0
+PAGE_SCORES EQU 1               ; text and the table
+PAGE_PICTURE EQU 2              ; a copy of the picture, and nothing else
+NO_MORE     EQU 0xFF
+
+scores_page:
+    DB PAGE_SCORES
+    DB 2, 0x46, 10, 11, "HIGH SCORES"
+    DB 22, HUD_ATTR, 6, 20, "PRESS SPACE TO START"
+    DB NO_MORE
+entry_page:
+    DB PAGE_SCORES
+    DB 2, 0x46, 8, 16, "A NEW HIGH SCORE"
+    DB 22, HUD_ATTR, 3, 25, "TYPE INITIALS, THEN ENTER"
+    DB NO_MORE
+
+; Called after enter_score, with interrupts off, and returns that way.
 show_title:
+    xor a
+    ld (page_shown), a
+    call main_page
+    IF HAS_PICTURE
+        ld a, (has_ay)          ; a 128K copies the picture over the tiles, and gets those from their bank again later
+        or a
+        jr z, .release
+        ld hl, SCREEN
+        ld de, PAIRS
+        ld bc, 6912
+        ldir
+        ld a, NO_LEVEL
+        ld (level_here), a
+    ENDIF
+.release:                       ; a key still held from before does not count
+    call read_space
+    jr nc, .release
+    ld a, (has_ay)
+    IF BEEPER_ROWS
+        ld hl, beeper_tune
+        ld (beeper_at), hl
+        or a
+        jr z, .page
+    ENDIF
+    ld (page_waits), a
+    ld a, TITLE_TUNE
+    call start_tune
+    ei
+.page:
+    ld a, PAGE_STEPS
+    ld (page_left), a
+.wait:
+    IF BEEPER_ROWS
+        ld a, (has_ay)
+        or a
+        jr nz, .music
+        call play_beeper_tune
+        xor a
+        out (254), a
+        call read_space
+        jr c, .turn
+        jp go_quiet
+.music:
+    ENDIF
+    call title_step
+    jp nc, go_quiet
+    ld hl, page_left
+    dec (hl)
+    jr nz, .wait
+.turn:
+    IF HAS_PICTURE && !PICTURE_KEPT
+        ld a, (pages_turn)
+        or a
+        jp z, .page
+    ENDIF
+    ld hl, page_shown
+    ld a, (hl)
+    xor 1
+    ld (hl), a
+    ld hl, scores_page
+    jr nz, .draw
+    IF HAS_PICTURE
+        ld a, (has_ay)
+        or a
+        ld hl, picture_page
+        jr nz, .draw
+    ENDIF
+    call main_page
+    jr .drawn
+.draw:
+    call draw_page
+.drawn:
+    jp c, .page
+    jp go_quiet
+
+; Play two frames of music. Returns carry unless SPACE is pressed.
+title_step:
+    call update_sound
+    halt
+    halt
+; Returns carry unless SPACE is pressed.
+read_space:
+    ld a, 0x7F
+    in a, (254)
+    rra
+    ret
+
+; HL = page. Returns carry unless SPACE is pressed on the way.
+draw_page:
+    ld a, (hl)
+    inc hl
+    ld (page_kind), a
+    ld (page_next), hl
+    ld c, 0
+.row:
+    push bc
+    call draw_line
+    ld a, (page_waits)
+    or a
+    scf
+    call nz, title_step
+    pop bc
+    ret nc
+    inc c
+    ld a, c
+    cp 24
+    jr nz, .row
+    scf
+    ret
+
+; C = row
+draw_line:
+    IF HAS_PICTURE
+        ld a, (page_kind)
+        cp PAGE_PICTURE
+        jp z, copy_line
+    ENDIF
+    ld hl, line_text
+    ld b, 32
+.blank:
+    ld (hl), ' '
+    inc hl
+    djnz .blank
+    ld b, HUD_ATTR
+    ld hl, (page_next)
+    ld a, (hl)
+    cp c
+    jr z, .text
+    ld a, (page_kind)
+    or a
+    jr z, .draw
+    ld a, c
+    sub FIRST_ROW
+    cp TABLE_SIZE * 2
+    jr nc, .draw
+    srl a
+    jr c, .draw
+    ld b, 0x45                  ; cyan
+    ld hl, new_place
+    cp (hl)
+    jr nz, .old
+    inc b                       ; yellow
+.old:
+    ld hl, high_scores - ENTRY
+    ld de, ENTRY
+    inc a
+    push af
+.find:
+    add hl, de
+    dec a
+    jr nz, .find
+    pop af
+    add a, '0'
+    ld (line_text + 8), a
+    ld de, line_text + 11
+    push bc
+    ld bc, ENTRY
+    ldir
+    pop bc
+    jr .draw
+.text:
+    inc hl
+    ld b, (hl)
+    inc hl
+    push bc
+    ld a, (hl)
+    add a, low line_text
+    ld e, a
+    ld d, high line_text
+    ASSERT low line_text + 32 <= 256
+    inc hl
+    ld c, (hl)
+    ld b, 0
+    inc hl
+    ldir
+    ld (page_next), hl
+    pop bc
+; B = colour, C = row
+.draw:
+    call line_at
+    ex de, hl
+    ld a, 32
+    push hl
+.colour:
+    ld (hl), b
+    inc l
+    dec a
+    jr nz, .colour
+    pop hl
+    ld e, l
+    ld a, c
+    and 0x18
+    or SCREEN / 256
+    ld d, a
+    ld hl, line_text
+    ld b, 32
+    jp print
+
+; C = row. Returns where its colours are in DE.
+line_at:
+    ld a, c
+    rrca
+    rrca
+    rrca
+    ld e, a
+    and 3
+    or ATTRS / 256
+    ld d, a
+    ld a, e
+    and 0xE0
+    ld e, a
+    ret
+
+page_kind:  DB 0
+page_next:  DW 0
+page_shown: DB 0                ; 1 = the scores
+page_waits: DB 0                ; 1 = keep the music going while drawing
+page_left:  DB 0                ; steps, of two frames
+    IF HAS_PICTURE && !PICTURE_KEPT
+pages_turn: DB 0                ; 0 = a 48K must keep the picture on the screen, as it has no other copy
+    ENDIF
+line_text   EQU stack_bottom    ; the far end of the stack, which nothing here comes near
+    ASSERT stack_top - stack_bottom >= 128
+
+; ---------------------------------------------------------------------------
+; The page that takes turns with the scores: the picture if there is one, or else the name and keys.
+; Returns carry unless SPACE is pressed on the way.
+main_page:
     IF HAS_PICTURE
         call restore_picture
+        IF !PICTURE_KEPT
+            ld a, 1
+            jr c, .turns
+            ld a, (has_ay)
+.turns:
+            ld (pages_turn), a
+        ENDIF
         jr c, .no_picture
         IF PICTURE_MESSAGE
             ld hl, ATTRS + MESSAGE_ROW * 32 + 6
@@ -204,53 +472,47 @@ show_title:
             xor a
             ld (picture_there), a   ; it is about to be drawn over
         ENDIF
-        jr .release
+        scf
+        ret
 .no_picture:
     ENDIF
-    call show_name
-    ld hl, start_text
-    TEXT_AT 12, 6
-    ld b, 20
-    call print
-    ld hl, keys_text
-    TEXT_AT 18, 4
-    ld b, 24
-    call print
-    TEXT_AT 20, 4
-    ld b, 24
-    call print
-.release:                       ; a key still held from before does not count
-    ld a, 0x7F
-    in a, (254)
-    rra
-    jr nc, .release
-    ld a, (has_ay)
-    or a
-    jr nz, .ay
-    IF BEEPER_ROWS
-        call play_beeper_tune
-        xor a
-        out (254), a
+    ld hl, name_page
+    jp draw_page
+MESSAGE_ROW EQU 23              ; over a title picture
+
+    IF HAS_PICTURE
+picture_page: DB PAGE_PICTURE
+; C = row. Copies it from where show_title put the picture.
+copy_line:
+        call line_at
+        call .copy
+        ld a, c
+        and 0x18
+        or SCREEN / 256
+        ld d, a
+        ld a, 8
+.line:
+        push af
+        call .copy
+        pop af
+        inc d
+        dec a
+        jr nz, .line
+        ret
+.copy:
+        push bc
+        push de
+        ld h, d
+        ld l, e
+        set 7, h                ; from SCREEN to PAIRS
+        res 6, h
+        ASSERT PAIRS - SCREEN == 0x4000
+        ld bc, 32
+        ldir
+        pop de
+        pop bc
         ret
     ENDIF
-.ay:
-    ld a, TITLE_TUNE
-    call start_tune
-    ei
-.wait:
-    call update_sound
-    halt
-    halt
-    ld a, 0x7F
-    in a, (254)
-    rra
-    jr c, .wait
-    jp go_quiet
-
-MESSAGE_ROW EQU 23              ; over a title picture
-start_text: DB "PRESS SPACE TO START"
-keys_text:  DB "O P WALK     Q JUMP     "
-            DB "A CROUCH     SPACE SLASH"
     ENDIF
     INCLUDE "picture.asm"
 extra_code_end:

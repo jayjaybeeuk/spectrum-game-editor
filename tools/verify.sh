@@ -64,8 +64,8 @@ expect() { # wanted exit code, label, command...
   if [ $got = $want ]; then echo "ok    $label"; else echo "WRONG $label"; tail -5 "$OUT/$label"; fi | tee "$OUT/$label.result"; }
 broken() { # label, perl edit
   local d=build/broken-$1; mkdir -p $d; cp $C/*.bin $C/*.zx0 $C/*.inc $C/game.tap engine/*.asm $d; [ -n "$3" ] && cp $3/*.bin $3/*.zx0 $3/*.inc $3/game.tap $d; [ -f "$3/picture.scr" ] && cp $3/picture.scr $d
-  perl -0pi -e "$2" $d/{main,sprites,player,combat,boss,game,screens,sound,output,levels,picture}.asm
-  if [ "$(cat engine/{main,sprites,player,combat,boss,game,screens,sound,output,levels,picture}.asm | cksum)" = "$(cat $d/{main,sprites,player,combat,boss,game,screens,sound,output,levels,picture}.asm | cksum)" ]; then echo "WRONG broken-$1 edit no longer applies" | tee "$OUT/broken-$1.result"; return; fi
+  perl -0pi -e "$2" $d/{main,sprites,player,combat,boss,scores,game,screens,sound,output,levels,picture}.asm
+  if [ "$(cat engine/{main,sprites,player,combat,boss,scores,game,screens,sound,output,levels,picture}.asm | cksum)" = "$(cat $d/{main,sprites,player,combat,boss,scores,game,screens,sound,output,levels,picture}.asm | cksum)" ]; then echo "WRONG broken-$1 edit no longer applies" | tee "$OUT/broken-$1.result"; return; fi
   (cd $d && "$ASM" --nologo --msg=err --sym=game.sym main.asm && "$ASM" --nologo --msg=err -DMACHINE_128 main.asm)
   case $1 in
     isr) expect 1 broken-isr $PY/python tools/verify_interrupts.py $d/game.sym $d/game.sna 7;;
@@ -81,8 +81,11 @@ broken() { # label, perl edit
     hit-left) expect 1 broken-$1 $PY/python tools/verify_player.py $EDGE $d/game.sym $d/game.sna edge;;
     hit-*) expect 1 broken-$1 $PY/python tools/verify_player.py $GAME $d/game.sym $d/game.sna random 1 3000;;
     boss-*) expect 1 broken-$1 $PY/python tools/verify_player.py $GAME $d/game.sym $d/game.sna random 1 3000;;
+    ay-page) expect 1 broken-$1 $PY/python tools/verify_sound.py $GAME $d/game.sym $d/game128.sna title;;
     ay-*) expect 1 broken-$1 $PY/python tools/verify_sound.py $GAME $d/game.sym $d/game128.sna game "$OUT/fight.txt";;
     beep-*) expect 1 broken-$1 $PY/python tools/verify_sound.py $GAME $d/game.sym $d/game.sna title;;
+    scores-turns) expect 1 broken-$1 $PY/python tools/verify_scores.py $d/game.sym $d/game128.sna turns;;
+    scores-*) expect 1 broken-$1 $PY/python tools/verify_scores.py $d/game.sym $d/game128.sna table;;
     show-*) expect 1 broken-$1 $PY/python tools/verify_scroll.py $GAME $d/game.sym $d/game.sna --route "$OUT/lose.txt" --steps 200;;
     move-hazard) expect 1 broken-$1 $PY/python tools/verify_player.py $MAZE $d/game.sym $d/game.sna random 8 4000;; # one that touches fire
     move-*) expect 1 broken-$1 $PY/python tools/verify_player.py $MAZE $d/game.sym $d/game.sna random 3 4000;;
@@ -156,6 +159,12 @@ for m in 48 128; do
   sounds sound-of-losing-$m $GAME $G/game.sym $G/tap$m.z80 game "$OUT/lose.txt"
 done
 for m in 48 128; do sounds title-waits-$m $GAME $G/game.sym $G/tap$m.z80 start; done
+# The high scores: what goes in the table and where, typing initials, and taking turns with the title screen or picture.
+for m in 48 128; do
+  go expect 0 scores-table-$m $PY/python tools/verify_scores.py $G/game.sym $G/tap$m.z80 table
+  go expect 0 scores-turns-$m $PY/python tools/verify_scores.py $G/game.sym $G/tap$m.z80 turns
+  for w in small big; do go expect 0 scores-picture-$w-$m $PY/python tools/verify_scores.py $W-$w/game.sym $W-$w/tap$m.z80 turns; done
+done
 # Levels from tape: good ones, damaged ones, and tapes full of faults left anywhere.
 for m in 48 128; do for tape in good bad; do
   go expect 0 $tape-tape-$m $PY/python tools/verify_loading.py $G $m $G/tap$m.z80 $tape
@@ -227,8 +236,15 @@ go broken load-bank 's/    or c\n    jr nz, .part\n/    or c\n/' build/big
 go broken picture-bank 's/    ld a, \(picture_entry \+ T_BANK\)/    ld a, ROM_BANK/' $W-big
 go broken picture-there 's/    ld a, 1\n    ld \(picture_there\), a/    ld a, 1/' $W-big
 go broken show-score 's/TEXT_LEFT \+ 10/TEXT_LEFT + 9/' $G
+go broken ay-page 's/    ld \(page_waits\), a\n    ld a, TITLE_TUNE/    ld a, TITLE_TUNE/' $G
+go broken beep-page 's/    ld \(beeper_at\), hl\n    call between_rows/    call between_rows/' $G
+go broken scores-tie 's/    scf\n\.different/.different/' $G
+go broken scores-held 's/ld bc, ANY_HELD/ld bc, NOTHING_HELD/' $G
+go broken scores-freeze 's/    ld \(page_waits\), a          ;/    nop ;/' $G
+go broken scores-down 's/    call nz, \.move_down/    nop/' $G
+go broken scores-turns 's/res 6, h\n/res 6, h\n        inc l\n/' $W-small
 go broken isr 's/ld hl, 0\n    jr c, .on_screen/ld hl, 257\n    jr c, .on_screen/'
 go broken isr-data 's/    ld h, d\n    ld l, e\n.on_screen/.on_screen/'
 wait
-cat "$OUT"/heights-*[hlp] "$OUT/game-can-be-completed" "$OUT/game-can-be-fought-through" "$OUT/new-game-after-losing-on-level-2" $(ls "$OUT"/*-tape-* | grep -v result) "$OUT/game-over" "$OUT/mouse-made-level-can-be-completed" "$OUT/over-the-top-and-under-a-ceiling" | sed 's/^/        /'
+cat "$OUT"/heights-*[hlp] "$OUT/game-can-be-completed" "$OUT/game-can-be-fought-through" "$OUT/new-game-after-losing-on-level-2" $(ls "$OUT"/*-tape-* | grep -v result) "$OUT/game-over" "$OUT/mouse-made-level-can-be-completed" "$OUT/over-the-top-and-under-a-ceiling" "$OUT"/scores-*[0-9] | sed 's/^/        /'
 ! grep -q WRONG "$OUT"/*.result

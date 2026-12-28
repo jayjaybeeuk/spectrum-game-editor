@@ -23,7 +23,7 @@ public sealed record BuildResult(bool Success, IReadOnlyList<string> Messages, s
 public static class GameBuilder
 {
     private static readonly string[] EngineFiles =
-        ["main.asm", "sprites.asm", "player.asm", "combat.asm", "boss.asm", "game.asm", "screens.asm", "levels.asm", "picture.asm", "sound.asm", "output.asm", "zx0.asm", "boot.asm"];
+        ["main.asm", "sprites.asm", "player.asm", "combat.asm", "boss.asm", "scores.asm", "game.asm", "screens.asm", "levels.asm", "picture.asm", "sound.asm", "output.asm", "zx0.asm", "boot.asm"];
 
     private sealed record Block(string File, PackedData Packed, int Place, int Flag);
 

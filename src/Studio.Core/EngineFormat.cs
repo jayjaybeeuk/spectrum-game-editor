@@ -22,7 +22,7 @@ public static class EngineFormat
     /// <summary>More slow memory, which BASIC uses until the game has loaded. Below it are lists that only a running game needs.</summary>
     public const int ExtraCodeAddress = 0x5D00;
     /// <summary>Effects and the 48K title tune, between two stretches of slow code.</summary>
-    public const int SoundAddress = 0x6000;
+    public const int SoundAddress = 0x6100;
     public const int SoundSpace = LowCodeAddress - SoundAddress;
     /// <summary>Where a 128K's other memory banks appear.</summary>
     public const int BankAddress = 0xC000, BankSize = 0x4000;

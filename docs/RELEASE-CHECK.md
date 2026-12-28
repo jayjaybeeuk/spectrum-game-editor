@@ -43,6 +43,7 @@ The simulator used here models the 48K and the 128K. Try both in an ordinary emu
 | With a picture imported on the Title tab: it shows while loading and on the title screen | | |
 | The same picture after a game over | Shows if the Title tab says it fits | Shows |
 | The boss can be beaten, and the game says YOU HAVE WON | | |
+| The high scores take turns with the title screen, and a good score asks for initials | | |
 
 ## 4. A real Spectrum
 

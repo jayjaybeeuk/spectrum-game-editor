@@ -3,7 +3,8 @@
 A tile and level editor that builds side-scrolling games for the ZX Spectrum 48K and 128K.
 So far: tile, map, sprite, animation and sound editors, a full-screen title picture, and an engine that scrolls 2 pixels at 25 fps
 with a player, a weapon and three enemies on screen. The player walks, jumps, crouches, climbs and
-fights through up to 16 levels made in the studio, with hazards, pickups, health, lives, a score and bosses.
+fights through up to 16 levels made in the studio, with hazards, pickups, health, lives, bosses
+and a high score table.
 A 128K has music and effects on its sound chip. A 48K has beeper effects and a title tune.
 
 ![The demo's first level being played](docs/images/playing.gif)
@@ -148,9 +149,22 @@ From the command line: `studio build PROJECT.json [FOLDER] [FIRST LEVEL]`.
 - Images become 256x192 pixels, with two colours in each 8x8 square. "Mix colours with dots" makes shades between the Spectrum's
   colours. "Crop to fill the screen" loses the edges of an image that is not 4:3. Without it, all of the image shows, with black around it.
 - PRESS SPACE TO START goes along the bottom line, unless you turn it off.
-- **A 128K** shows the picture on every title screen. **A 48K** keeps it in what the effects and 48K tune leave of their 5,120 bytes.
+- **A 128K** shows the picture on every title screen. **A 48K** keeps it in what the effects and 48K tune leave of their 4,864 bytes.
   If it does not fit there, a 48K shows it only until the first game, and the game's name after that. The tab and the build say which.
   A picture with large plain areas takes the least room.
+
+## High scores
+
+![The high score table, with the last game's entry in yellow](docs/images/high-scores.png)
+
+- The title screen and a table of the eight best scores take turns, eight seconds each, until SPACE starts the game.
+  The music carries on through the change on a 128K. On a 48K it stops for a moment.
+- A game that beats a score in the table, whether won or lost, asks for up to three initials. Type them, use DELETE (or 0) to go back,
+  and press ENTER. An equal score goes below the one that was there first.
+- The table lasts until the computer is reset or switched off. It is not saved to tape. It starts with eight made-up names,
+  from 8,000 points down to 500, which are in `engine/scores.asm`. The studio cannot change them.
+- On a 48K with a title picture that does not fit in memory, the table waits until after the first game, because showing it
+  would lose the picture.
 
 ## Sound
 
@@ -163,7 +177,7 @@ From the command line: `studio build PROJECT.json [FOLDER] [FIRST LEVEL]`.
   with a drum where noise starts. Only effects play during the game, because drawing leaves no time for beeper music.
 - **Effects** have up to 32 steps, 25 a second, each with a pitch, volume and noise. There are ten, one for each game event.
   A later one in the list takes over from an earlier one. On a 48K, volume is on or off and noise replaces the note.
-- Effects and the 48K tune share 5,120 bytes. A tune too long for that is cut on the 48K, and the build says where.
+- Effects and the 48K tune share 4,864 bytes. A tune too long for that is cut on the 48K, and the build says where.
 - `game.sna` is a 48K snapshot, so it has no 128K music. Use `game128.sna` or the tape for that.
 
 ## Engine timing

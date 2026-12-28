@@ -96,19 +96,18 @@ beep_phase: DW 0
 
 ; ---------------------------------------------------------------------------
 ; The title tune on a beeper: two notes at once, taking turns. Runs with interrupts off
-; until SPACE is pressed. Rows of: high note, low note, length in frames + 128 for a drum.
+; until between_rows says to stop. Rows of: high note, low note, length in frames + 128 for a drum.
 ; 0xFF and an address carries on from there.
     IF BEEPER_ROWS && HAS_PLAYER
 ; Each time round takes 113 T-states, or about 115 with the screen's interference. The studio relies on that.
 QUARTER     EQU 152             ; times round in a quarter of a frame
 
 play_beeper_tune:
-    ld hl, beeper_tune
+    ld hl, (beeper_at)
 .row:
-    ld bc, 0x7FFE
-    in a, (c)
-    rra
-    ret nc
+    ld (beeper_at), hl
+    call between_rows
+    ret c
     ld a, (hl)
     inc hl
     cp 0xFF
