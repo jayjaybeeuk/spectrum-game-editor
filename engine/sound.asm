@@ -259,7 +259,9 @@ start_tune:
     ldir
     ret
 
-; Stop the music and any effect, and wait until that has been heard.
+; Stop the music and any effect, and wait until that has been heard. That is also a good time to
+; look for a Kempston joystick. Without one its port has whatever the screen chip is reading, which
+; just after an interrupt is nothing: every bit is set, as if left and right were pressed together.
 go_quiet:
     di
     xor a
@@ -271,6 +273,12 @@ go_quiet:
     halt
     halt
     di
+    IF HAS_PLAYER
+        in a, (0x1F)
+        and 3
+        sub 3
+        ld (has_kempston), a
+    ENDIF
     ret
 
 silence:        DB 0, 0, 0, 0, 0, 0, 0, 0x3F, 0, 0, 0, 0, 0, 0xFF

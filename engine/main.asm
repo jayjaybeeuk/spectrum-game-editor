@@ -100,7 +100,9 @@ loaded:                         ; snapshots begin here, with the first level in 
     ld (beam_wait + 1), a
 .no_ay:
     IF HAS_PLAYER
+        call go_quiet
 title_screen:
+        call enter_score
         call show_title
 title_done:
         di
@@ -370,6 +372,7 @@ code_end:
     ORG LOW_CODE
     INCLUDE "levels.asm"
     INCLUDE "sound.asm"
+    INCLUDE "scores.asm"
     INCLUDE "game.asm"
 
 ; ---------------------------------------------------------------------------

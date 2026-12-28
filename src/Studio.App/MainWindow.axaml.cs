@@ -20,6 +20,9 @@ public partial class MainWindow : Window
 
     /// <summary>What the title bar and borders add to the window's own size, at most.</summary>
     private static readonly Size Frame = new(16, 40);
+    private const int PauseBeforeMeasuring = 250; // milliseconds
+    private bool _measuring;
+    private int _measured;
 
     public MainWindow() : this(null) { }
 
@@ -108,6 +111,7 @@ public partial class MainWindow : Window
             Close();
         };
 
+        MemoryButton.Click += (_, _) => Tabs.SelectedItem = MemoryTab;
         Sound.Report = TitlePicture.Report = message => Log.Text = message;
         Use(Session);
         if (path is not null) OpenPath(path);
@@ -138,6 +142,9 @@ public partial class MainWindow : Window
 
     public EditorSession Session { get; private set; }
 
+    /// <summary>What the project took when it was last measured. Null until then.</summary>
+    public GameMemory? Memory { get; private set; }
+
     private static Border Swatch(Action choose)
     {
         var swatch = new Border { Width = 28, Height = 24, BorderThickness = new(2), Cursor = new Cursor(StandardCursorType.Hand) };
@@ -149,6 +156,7 @@ public partial class MainWindow : Window
     {
         Session.Changed -= Refresh;
         Session = session;
+        Memory = null;
         TileEditor.Session = Palette.Session = Map.Session = Blocks.Session = BlockEditor.Session = session;
         Sprites.Session = session;
         Sound.Session = session;
@@ -172,8 +180,7 @@ public partial class MainWindow : Window
         PaintSwatches(PaperSwatches, tile.Attribute.Paper);
 
         PairText.Text = $"Tile pairs {level.PairCount} / {EngineFormat.MaxPairs}";
-        PairMeter.Maximum = EngineFormat.MaxPairs;
-        PairMeter.Value = Math.Min(level.PairCount, EngineFormat.MaxPairs);
+        MemoryView.Fill(PairMeter, new(level.PairCount, EngineFormat.MaxPairs));
         PairText.Foreground = level.FitsPairBudget ? Brushes.White : Brushes.OrangeRed;
         ClashText.Text = level.Clashes.Count switch
         {
@@ -181,14 +188,51 @@ public partial class MainWindow : Window
             1 => $"1 colour clash: {level.Clashes[0].Reason}",
             var n => $"{n} colour clashes. First: {level.Clashes[0].Reason}",
         };
+        ToolTip.SetTip(ClashText, ClashText.Text);
         ClashText.Foreground = level.Clashes.Count == 0 ? Brushes.White : Brushes.Magenta;
-        SpriteText.Text = $"Sprites {Session.SpriteBytes:N0} / {EngineFormat.SpriteSpace:N0} bytes";
-        SpriteText.Foreground = Session.SpriteBytes <= EngineFormat.SpriteSpace ? Brushes.White : Brushes.OrangeRed;
+        RefreshMemory();
         RefreshLevelTools();
         UndoButton.IsEnabled = Session.CanUndo;
         RedoButton.IsEnabled = Session.CanRedo;
         Title = $"{Path.GetFileName(Session.Path) ?? "Unsaved project"}{(Session.IsDirty ? " *" : "")} - Spectrum Studio";
         _refreshing = false;
+    }
+
+    /// <summary>This level's figures are always right. The 128K's follow once they have been measured.</summary>
+    private void RefreshMemory()
+    {
+        var sprites = new MemoryUse(Session.SpriteBytes, EngineFormat.SpriteSpace);
+        SpriteText.Text = $"Sprites {sprites.Percent}%";
+        SpriteText.Foreground = sprites.Fits ? Brushes.White : Brushes.OrangeRed;
+        MemoryView.Fill(SpriteMeter, sprites);
+        BankText.Text = Memory is { } memory ? $"128K {memory.Banks.Percent}%" : "128K …";
+        BankText.Foreground = Memory?.Banks.Fits != false ? Brushes.White : Brushes.OrangeRed;
+        if (Memory is not null) MemoryView.Fill(BankMeter, Memory.Banks);
+        ToolTip.SetTip(MemoryButton, $"This level's sprites: {MemoryView.Describe(sprites, "bytes")}"
+            + (Memory is null ? "" : $"\n128K levels, music and title picture: {MemoryView.Describe(Memory.Banks, "bytes")}"));
+        var upToDate = _measured == Session.Version(Parts.All);
+        MemoryUsage.Show(Memory, upToDate);
+        if (!upToDate) MeasureMemory();
+    }
+
+    /// <summary>Packing the levels takes a moment, so it waits for a pause in the editing and then runs in the background, once at a time.</summary>
+    private async void MeasureMemory()
+    {
+        if (_measuring) return;
+        _measuring = true;
+        for (var version = 0; _measured != Session.Version(Parts.All);)
+        {
+            while (version != Session.Version(Parts.All))
+            {
+                version = Session.Version(Parts.All);
+                await Task.Delay(PauseBeforeMeasuring);
+            }
+            var project = Session.Project.ToJson(); // a copy, because the editing goes on
+            var memory = await Task.Run(() => GameMemory.Measure(GameProject.FromJson(project)));
+            if (version == Session.Version(Parts.All)) (_measured, Memory) = (version, memory);
+        }
+        _measuring = false;
+        RefreshMemory();
     }
 
     private void RefreshLevels()

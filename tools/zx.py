@@ -1,5 +1,7 @@
 """What the checkers share: project files, keys, memory paging, tapes, the sound chip's ports and getting past the title screen."""
 import json
+import os
+import random
 import re
 
 from skoolkit.pagingtracer import Memory
@@ -50,14 +52,29 @@ def read_prompt(mem):
 
 
 class Machine:
-    """Handles ports. Keys is a string holding any of O, P, Q, A and S for space."""
-    keys = ""
+    """Handles ports. Keys is a string holding any of O, P, Q, A and S for space.
+    With JOYSTICK set to kempston, sinclair1 or sinclair2 they are pushes on that joystick instead."""
+    keys, stick = "", os.environ.get("JOYSTICK", "")
+    STICKS = {"kempston": (0x1F, "POAQS"), "sinclair1": (0xEFFE, "SQAPO"), "sinclair2": (0xF7FE, "OPAQS")}  # lowest bit first
+    noisy = None                        # the length of a frame, for a port with nothing there to have what the screen chip reads
 
     def __init__(self, sim):
         self.sim, self.selected, self.chip_writes, self.speaker = sim, 0, None, None
         sim.set_tracer(self)
 
     def read_port(self, registers, port):
+        if self.stick:
+            where, order = self.STICKS[self.stick]
+            bits = sum(1 << i for i, k in enumerate(order) if k in self.keys)
+            if port & 0xFF == 0x1F and where == 0x1F:
+                return bits
+            if port == where:
+                return 0xBF & ~bits
+        if port & 0xFF == 0x1F:
+            quiet = not self.noisy or self.sim.registers[25] % self.noisy < 14000
+            return 0xFF if quiet else random.choice((0x00, 0x07, 0x18, 0x45, 0x47, 0xFF))
+        if self.stick:
+            return 0xBF
         held = {0xDFFE: ("P" in self.keys) + 2 * ("O" in self.keys), 0x7FFE: "S" in self.keys,
                 0xFBFE: "Q" in self.keys, 0xFDFE: "A" in self.keys}.get(port, 0)
         return 0xBF & ~int(held)

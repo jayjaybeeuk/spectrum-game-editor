@@ -23,7 +23,7 @@ public sealed record BuildResult(bool Success, IReadOnlyList<string> Messages, s
 public static class GameBuilder
 {
     private static readonly string[] EngineFiles =
-        ["main.asm", "sprites.asm", "player.asm", "combat.asm", "boss.asm", "game.asm", "screens.asm", "levels.asm", "picture.asm", "sound.asm", "output.asm", "zx0.asm", "boot.asm"];
+        ["main.asm", "sprites.asm", "player.asm", "combat.asm", "boss.asm", "scores.asm", "controls.asm", "game.asm", "screens.asm", "levels.asm", "picture.asm", "sound.asm", "output.asm", "zx0.asm", "boot.asm"];
 
     private sealed record Block(string File, PackedData Packed, int Place, int Flag);
 
@@ -63,8 +63,7 @@ public static class GameBuilder
             const string tooBig = "The sprites do not fit in memory. Remove some frames or enemy sprites.";
             if (shared.Size + sprites.Size > EngineFormat.SpriteSpace) return Fail(name + tooBig);
 
-            byte[] rest = [.. compiled.Map, .. sprites.Data.ToArray()];
-            var packed = new[] { rest, compiled.Tiles }.AsParallel().AsOrdered().Select(Zx0.Pack).ToArray();
+            var (rest, packed) = Pack(compiled, sprites);
             // Each block ends a little after its unpacked form does, so it is never overwritten before it is read.
             var places = new[] { EngineFormat.MapAddress + rest.Length, EngineFormat.InterruptTable }
                 .Zip(packed, (end, p) => end + p.Delta - p.Bytes.Length).ToArray();
@@ -191,6 +190,13 @@ public static class GameBuilder
             text.Append($"        ORG MAP\n        INCBIN \"level{firstLevel + 1}b.bin\"\n");
             return text.Append("    ENDM\n").ToString();
         }
+    }
+
+    /// <summary>A level's two blocks: its map with everything after it, then its tiles.</summary>
+    internal static (byte[] AfterTiles, PackedData[] Packed) Pack(CompiledLevel compiled, LevelSprites sprites)
+    {
+        byte[] rest = [.. compiled.Map, .. sprites.Data.ToArray()];
+        return (rest, new[] { rest, compiled.Tiles }.AsParallel().AsOrdered().Select(Zx0.Pack).ToArray());
     }
 
     /// <summary>The packed tiles may run this far into the interrupt table, which is written again afterwards.</summary>

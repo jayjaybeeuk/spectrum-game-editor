@@ -162,15 +162,20 @@ def beeper_title(listener, tune, seconds):
     r, sym, frame_t = listener.r, listener.sym, listener.frame_t
     if "play_beeper_tune" not in sym:
         sys.exit("FAIL there is no 48K title tune")
-    want, starts, limit = beeper_rows(tune), [], int((seconds or 8) * 50) * frame_t
+    want, rows, limit = beeper_rows(tune), [], int((seconds or 18) * 50) * frame_t     # long enough for the page to turn twice
     speaker = listener.machine.speaker = []
 
     def step(pc):
-        if pc == sym["play_beeper_tune.row"]:
-            starts.append((r[T], len(speaker)))
-    listener.run(step, lambda: starts and r[T] - starts[0][0] > limit)
+        if pc == sym["play_beeper_tune.notes"]:
+            rows.append([r[T], len(speaker)])
+        elif pc == sym["play_beeper_tune.row"] and rows and len(rows[-1]) == 2:
+            rows[-1] += r[T], len(speaker)
+    listener.run(step, lambda: rows and len(rows[-1]) == 4 and r[T] - rows[0][0] > limit)
+    pauses = [(t1 - t0) / frame_t for (_, _, t0, _), (t1, *_) in zip(rows, rows[1:])]
+    if max(pauses) > 12:
+        sys.exit(f"FAIL the tune stops for {max(pauses):.0f} frames")
     worst_pitch = worst_length = 0
-    for n, ((t0, i0), (t1, i1)) in enumerate(zip(starts, starts[1:])):
+    for n, (t0, i0, t1, i1) in enumerate(rows):
         high, low, frames, drum = want[n % len(want)]
         writes = speaker[i0:i1]
         if any(v & 0xEF for _, _, v in writes):
@@ -193,7 +198,7 @@ def beeper_title(listener, tune, seconds):
                 sys.exit(f"FAIL row {n} plays {heard:.0f} Hz, {off:+.2f} semitones out")
     if worst_length > 0.06:
         sys.exit(f"FAIL a row is {worst_length:.0%} too long or short")
-    print(f"PASS title music on the beeper: {len(starts) - 1} rows, worst pitch {worst_pitch:.2f} semitones out, worst length {worst_length:.1%} out")
+    print(f"PASS title music on the beeper: {len(rows)} rows, worst pitch {worst_pitch:.2f} semitones out, worst length {worst_length:.1%} out, longest pause {max(pauses):.1f} frames")
 
 
 def game(project, listener, keys):

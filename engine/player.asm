@@ -18,11 +18,12 @@ BODY_MIDDLE EQU 12
 BODY_RIGHT  EQU 17
 HEIGHT      EQU 24
 
+; As a Kempston joystick has them. controls.asm reads them.
 KEY_RIGHT   EQU 0
 KEY_LEFT    EQU 1
-KEY_SLASH   EQU 2
+KEY_DOWN    EQU 2
 KEY_UP      EQU 3
-KEY_DOWN    EQU 4
+KEY_SLASH   EQU 4
 
 ; Movement on each step of a jump. Falling joins it part of the way through.
 jump_arc:
@@ -37,29 +38,7 @@ ARC_LAST    EQU arc_end - jump_arc
 ; ---------------------------------------------------------------------------
 ; Returns the keys held in E, and those held now but not last time in D.
 read_keys:
-    ld bc, 0xDFFE               ; P, O
-    in a, (c)
-    cpl
-    and 3
-    ld e, a
-    ld b, 0x7F                  ; SPACE
-    in a, (c)
-    rra
-    jr c, .no_slash
-    set KEY_SLASH, e
-.no_slash:
-    ld b, 0xFB                  ; Q
-    in a, (c)
-    rra
-    jr c, .no_up
-    set KEY_UP, e
-.no_up:
-    ld b, 0xFD                  ; A
-    in a, (c)
-    rra
-    jr c, .no_down
-    set KEY_DOWN, e
-.no_down:
+    call read_held
     bit KEY_UP, e
     jr z, .not_both
     res KEY_DOWN, e             ; up wins if both are held
